@@ -56,24 +56,6 @@
   text-align: left;
 }
 
-/* 眉题：一枚橙色短划 + 一行拉开字距的小字 */
-.cover-k {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  margin: 0 0 var(--s5);
-  font-size: var(--fs-mark);
-  letter-spacing: var(--ls-vast);
-  color: var(--text-3);
-}
-.cover-k::before {
-  content: '';
-  width: 26px;
-  height: 2px;
-  border-radius: var(--r-full);
-  background: var(--accent);
-}
-
 /*
  * 标题。这一屏唯一的大字，500 够稳 —— 600 在中文里糊成一团黑。
  * 字距比正文松一档就好，大字号再松会断开词组。
@@ -169,28 +151,6 @@
 }
 #cv-go.btn:active:not(:disabled) { transform: translateY(0) scale(0.98); }
 
-/* 「怎么操作」是第二选择：一句带下划线的小字，不与主按钮争 */
-#cv-help.btn {
-  min-height: var(--tap);
-  padding: 0 2px;
-  font-size: var(--fs-tiny);
-  letter-spacing: var(--ls-base);
-  color: var(--text-3);
-  border-radius: var(--r-xs);
-  box-shadow: none;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-  text-decoration-color: var(--line);
-}
-@media (hover: hover) {
-  #cv-help.btn:hover:not(:disabled) {
-    color: var(--text);
-    background: none;
-    box-shadow: none;
-    text-decoration-color: var(--text-3);
-  }
-}
-
 /* 加载失败时的那段说明，读起来要像正文而不是按钮的附注 */
 #cover-act .cover-why {
   flex: 1 0 100%;
@@ -199,13 +159,6 @@
   font-size: var(--fs-mini);
   line-height: var(--lh-body);
   color: var(--text-3);
-}
-
-.cover-meta {
-  margin: var(--s6) 0 0;
-  font-size: var(--fs-mark);
-  letter-spacing: var(--ls-wide);
-  color: var(--text-4);
 }
 
 /*
@@ -227,9 +180,7 @@
     pointer-events: none;
   }
   .cover-t { font-size: clamp(34px, 9.4vw, 44px); }
-  .cover-k { margin-bottom: var(--s4); }
   .cover-slot { min-height: 88px; margin-top: var(--s4); }
-  .cover-meta { margin-top: var(--s4); }
 }
 
 /*
@@ -246,9 +197,7 @@
       transparent 62%);
   }
   #cover[data-ready="1"] .cover-in::before { display: none; }
-  .cover-k { margin-bottom: var(--s3); }
   .cover-t { font-size: clamp(26px, 4.4vw, 34px); }
   .cover-s { font-size: var(--fs-tiny); }
   .cover-slot { min-height: 68px; margin-top: var(--s3); }
-  .cover-meta { display: none; }
 }

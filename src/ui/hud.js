@@ -23,13 +23,13 @@ const _spotV = new THREE.Vector3();
 const GUIDE = [
   { keys: ['arrow-left', 'arrow-right'], t: '翻到上一步、下一步。键盘 <em>←</em> <em>→</em> 一样管用',
     touch: '点画面左右两边的箭头，翻到上一步、下一步' },
-  { ico: 'rotate', t: '按住画面拖，换个角度看；滚轮缩放。转到哪儿就停在哪儿',
-    touch: '按住画面拖，换个角度看；双指开合缩放。转到哪儿就停在哪儿' },
+  { ico: 'rotate', t: '按住画面拖，换个角度看；滚轮缩放',
+    touch: '按住画面拖，换个角度看；双指开合缩放' },
   { ico: 'drag', t: '零件顺着箭头指的方向拖，快到位会自己吸住' },
   { ico: 'screw', t: '螺丝按住绕圈拧，拧到底就上好了',
     touch: '螺丝按住绕圈拧，拧到底就上好了' },
   { ico: 'menu', t: '深色与声音在右上角那枚按钮里', full: true },
-  { ico: 'wrench', t: '不想自己动手，按「帮我装上」自动做完 —— 该看的、该听的一样不少', full: true },
+  { ico: 'wrench', t: '不想自己动手，按「帮我装上」自动做完', full: true },
 ];
 
 /**

@@ -105,8 +105,7 @@ export function acts(ctx) {
       // ease 0.55 把运镜拉长到与两秒六的摊开同步 —— 边摊边绕，视差即立体感
       cam: at({ ...frameWhole(ctx, { burst: true, ...BURST_VIEW }), ease: 0.55 }),
       // 不挂说明卡：一行旁白说得完。工具改在用到它的那一步卡上讲
-      cue: `${ctx.bom.counts.parts} 个大件、${ctx.bom.counts.fasteners} 颗螺丝 · `
-        + `${matchMedia('(pointer: coarse)').matches ? '点' : '指'}到哪件，报哪件的名字`,
+      cue: `${matchMedia('(pointer: coarse)').matches ? '点' : '指'}到哪件，报哪件的名字`,
       async enter(c, engine) {
         // 每一件的出场时刻：装得越晚，飞得越早。没人装的（车架这类底座）当第 0 步
         const last = engine.steps.length - 1;
@@ -172,7 +171,6 @@ export function acts(ctx) {
         body: '避震两端各有一个眼孔：上眼对进主车架的避震座，下眼对进摇臂那根连杆，'
           + '各穿一颗贯穿螺栓拧死 —— 它不是卡上去、也不是压进去的。'
           + '眼孔里是衬套，拧死之后两头仍然能摆：后轮每动一次，避震就绕着这两颗螺栓转一点。'
-          + '<em>模型里没有这两颗螺栓，这一步演到落进两个座为止。</em>'
           + '行程只要 57 mm，是因为后轮的 160 mm 靠摇臂放大 —— 短杆、大杠杆比。',
       },
     }),
@@ -213,8 +211,7 @@ export function acts(ctx) {
         title: '先预紧，再夹紧',
         body: '把立套正只是开始。真正的顺序是：顶盖螺丝先把整摞轴承的间隙压掉（预紧），'
           + '侧面的夹紧螺丝才轮到拧。反过来，车头永远有一丝旷 —— '
-          + '捏死前刹前后推车，能觉出「咯噔」一下。'
-          + '<em>这两处螺丝模型里没有，这一步演到套正为止。</em>',
+          + '捏死前刹前后推车，能觉出「咯噔」一下。',
       },
     }),
 
@@ -249,7 +246,7 @@ export function acts(ctx) {
       title: '四颗面盖螺丝',
       fastens: ['stem-face-a', 'stem-face-b', 'stem-face-c', 'stem-face-d'],
       cam: at(frameBolts(ctx, 'stem-face', { az: 170, el: 26 })),
-      cue: '按对角顺序拧，四颗分两轮',
+      cue: '按对角顺序拧',
       note: {
         title: '为什么必须对角',
         spec: [toolRow(ctx.bom.fastener('stem-face-a'))],
@@ -336,8 +333,7 @@ export function acts(ctx) {
       note: {
         title: '飞轮朝右，碟片穿进卡钳',
         body: '整轮是成品，飞轮与刹车碟都已在花鼓上：飞轮那侧朝右，碟片那侧朝左。'
-          + '落位时碟片要从卡钳两片来令片的中间穿过去 —— 对不准就硬压，会把来令片顶歪。'
-          + '<em>后桶轴模型里没有，这一步演到落进勾爪为止。</em>',
+          + '落位时碟片要从卡钳两片来令片的中间穿过去 —— 对不准就硬压，会把来令片顶歪。',
       },
     }),
     P({
@@ -502,7 +498,6 @@ export function acts(ctx) {
       showAll: true,
       // 回到开箱那一个机位：首尾同一个视角，上一步刚从左脚踏过来，只要转十几度
       cam: at(frameWhole(ctx, { ...BURST_VIEW })),
-      cue: '这一遍装到哪儿了，逐条对一下',
       enter(c, engine) { tally(c, engine); },
       exit(c) { c.hud.closeOverlays(); },
     },

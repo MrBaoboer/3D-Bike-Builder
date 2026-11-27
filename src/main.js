@@ -115,7 +115,7 @@ async function main() {
     // 读不到模型多半是网络断了，不是浏览器画不了三维 —— 兜底那段 WebGL 指引在这儿全不对路
     throw Object.assign(new Error(`模型加载失败: ${e?.message || e}`), {
       userMsg: '整车模型没读下来',
-      userWhy: '多半是网络断了一下，刷新就好。模型约 3 MB，慢网络要多等一会儿。',
+      userWhy: '多半是网络断了一下，刷新就好。',
     });
   }
 
@@ -208,9 +208,7 @@ async function main() {
   // 读完了，进度条就没有可说的了
   coverBarWrap.hidden = true;
   coverAct.hidden = false;
-  coverAct.innerHTML = `
-    <button class="btn btn-primary" id="cv-go">开始装车</button>
-    <button class="btn btn-text" id="cv-help">怎么操作</button>`;
+  coverAct.innerHTML = '<button class="btn btn-primary" id="cv-go">开始装车</button>';
   // 版式已经换档，量完再摆车
   await frame();
   framePoster();
@@ -232,7 +230,6 @@ async function main() {
     await engine.go(0);
   };
   coverAct.querySelector('#cv-go').addEventListener('click', enter);
-  coverAct.querySelector('#cv-help').addEventListener('click', () => hud.guide({ full: true }));
 }
 
 main().catch((e) => {
