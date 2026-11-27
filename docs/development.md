@@ -34,7 +34,7 @@ npm install && npm run dev
 
 ```
 assets/    bike.manifest.json 装配清单（唯一事实来源）· CREDITS.md 第三方素材署名
-public/    models/CarbonFrameBike.glb 整车模型，12 MB，第三方素材
+public/    models/CarbonFrameBike.glb 整车模型，3.0 MB（Meshopt + WebP 压缩版），第三方素材改作
 src/
   main.js    唯一的组装处，也是唯一读清单 JSON 的地方
   styles.css 画布与封面
@@ -76,19 +76,19 @@ steps/     步骤内容            通过 ctx 取用以上全部
 
 | 键 | 是什么 | 常用的 |
 |---|---|---|
-| `stage` | 舞台 | `setRecommended({az,el,dist,target,fit,ease})` · `snapToRecommended()` · `setSafeArea({top,bottom,left,right})` · `hold(bool)` · `setTheme()` · `updaters` |
+| `stage` | 舞台 | `setRecommended({az,el,dist,target,fit,ease})` · `snapToRecommended()` · `resetView()` · `invalidate()` · `rebuildEnv()` · `setSafeArea({top,bottom,left,right})` · `hold(bool)` · `setTheme()` · `updaters` |
 | `bike` | 整车 | `get(name)` · `has(name)` · `boundsOf(name)` · `setVisible(name,bool)` · `highlight(names,color,strength)` · `clearHighlights()` |
 | `bom` | 清单 | `part(id)` · `fastener(id)` · `nodesOf(partId)` · `groupOf(idOrGroup)` · `crossPairs(group)` · `crossMate(group,id)` · `order()` · `parts` · `fasteners` · `counts` |
 | `bolts` | 程序化螺丝与工具 | `spawn(idOrFastener)` · `useTool(kind)` · `hideTools()` · `remove(id)` · `clear()` |
 | `slide` | 一自由度推入 | `begin({partId,onSeat,onAll,wrongHint,sound,glow,follow})` · `park(partId,u)` · `burst(partId,世界位移)` · `cancel()` · `autoSeat(partId?)` |
-| `screw` | 旋入 | `begin({fastenerId,onProgress,onTight,onWrongWay})` · `beginGroup({group,onEach,onAll})` · `cancel()` · `autoRun(id?)` · `autoRunNext()` |
+| `screw` | 旋入 | `begin({fastenerId,onProgress,onTight,onWrongWay,onSelect})` · `beginGroup({group,onEach,onAll,onSelect})` · `select(id)` · `cancel()` · `autoRun(id?)` · `autoRunNext()` |
 | `pick` | 指到哪件报哪件 | `begin({ids?,fallback?,onHover})` · `cancel()`。只问不改，从不夺走轨道控制。由引擎统一挂，步骤只在不想要时声明 `noPick: true` |
-| `hud` | 界面 | `setCue()` · `setNote()` · `setAlts()` · `toast()` · `tag()` · `dock()` · `sheet()` · `guide()` · `addSpot()` · `setBoltRow()` · `setChapters()` · `setStep()` · `readyNext()` |
+| `hud` | 界面 | `setCue()` · `setNote()` · `setAlts()` · `toast()` · `tag()` · `dock()` · `sheet()` · `guide()` · `openCatalog()` · `addSpot()` · `setBoltRow()` · `setChapters()` · `setStep()` · `setNextPending()` · `showResetCam()` · `readyNext()` |
 | `sfx` | 声音 | `play(name,{gain,pitch,delay})` · `setEnabled()`。只有四种：`THREAD_TURN` `SNUG_CLICK` `SEAT_IN` `WRONG`；`WHEEL_SEAT` `POST_SEAT` 是 `SEAT_IN` 的轻重档别名 |
 | `guides` | 三维方向箭头 | `set([{pos,dir,len}])` · `clear()` |
 | `fx` | 粒子与提示环 | `ring(pos,axis,{r1})` · `spark(pos)` |
-| `state` | 状态 | 直接读写。只有偏好（主题、声音、看没看过操作说明）落盘，键 `bike.v1.state`；进度刷新即归零 |
-| `engine` | 引擎自身 | `next()` · `back()` · `go(i)` · `jump(i)` · `goToStep(id)` · `restart()` · `done()` · `pending` · `steps` |
+| `state` | 状态 | 直接读写。偏好落 `bike.v1.state`（未手选主题时持续跟随系统）；本次进度静默缓存至 `bike.v1.run`，封面提供「继续上次」入口 |
+| `engine` | 引擎自身 | `next()` · `back()` · `go(i)` · `jump(i)` · `goToStep(id)` · `restart()` · `done()` · `syncPending()` · `pending` · `steps` |
 | `build` | 此刻车上该有哪些件 | `plan(steps)` · `applyAt(i,{all})` · `stepOf(partId)` |
 | `tier` | 画质档 | `'low' \| 'mid' \| 'high'` |
 

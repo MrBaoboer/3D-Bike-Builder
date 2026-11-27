@@ -560,7 +560,7 @@ function main(argv) {
 
   const rule = '═'.repeat(74);
   console.log(rule);
-  console.log('  《自行车 · 开箱组装》装配清单 × 整车模型  逐条对账');
+  console.log('  《山地车组装指南》装配清单 × 整车模型  逐条对账');
   console.log(rule);
   console.log(`  清单  ${manifestPath}`);
   console.log(`  模型  ${modelPath}\n`);

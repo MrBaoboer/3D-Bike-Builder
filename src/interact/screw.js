@@ -77,18 +77,55 @@ export class Screw {
     this._down = (e) => this.onDown(e);
     this._move = (e) => this.onMove(e);
     this._up = (e) => this.onUp(e);
-    c.addEventListener('pointerdown', this._down);
+    this._hover = (e) => this._onHover(e);
+    this._leave = () => this._setCursor('');
+    // 捕获阶段先于 OrbitControls 接管，避免点螺栓时误打断运镜
+    c.addEventListener('pointerdown', this._down, { capture: true });
+    c.addEventListener('pointermove', this._hover);
+    c.addEventListener('pointerleave', this._leave);
     addEventListener('pointermove', this._move);
     addEventListener('pointerup', this._up);
     addEventListener('pointercancel', this._up);
   }
 
   dispose() {
+    this.cancel();
     const c = this.ctx.stage.canvas;
-    c.removeEventListener('pointerdown', this._down);
+    c.removeEventListener('pointerdown', this._down, { capture: true });
+    c.removeEventListener('pointermove', this._hover);
+    c.removeEventListener('pointerleave', this._leave);
     removeEventListener('pointermove', this._move);
     removeEventListener('pointerup', this._up);
     removeEventListener('pointercancel', this._up);
+  }
+
+  _setCursor(v) {
+    if (this._cursor === v) return;
+    this._cursor = v;
+    this.ctx.stage.canvas.style.cursor = v;
+  }
+
+  _onHover(e) {
+    if (e.pointerType !== 'mouse' || e.buttons !== 0 || this.active || this.busy
+      || !this.session?.pending.size || this.ctx.hud?.modalOpen) {
+      if (!this.active && this._cursor === 'grab') this._setCursor('');
+      return;
+    }
+    this._hoverEv = e;
+    if (this._hoverRaf) return;
+    this._hoverRaf = requestAnimationFrame(() => {
+      this._hoverRaf = 0;
+      const ev = this._hoverEv;
+      if (!ev || this.active || this.busy || !this.session?.pending.size) return;
+      this._cast(ev);
+      this._setCursor(this._pick(this._px(ev)) ? 'grab' : '');
+    });
+  }
+
+  /** 手动把工具切到某一颗待拧螺栓上（供界面 2×2 螺栓阵列点击选颗） */
+  select(id) {
+    if (this.busy || !this.session?.pending.has(id)) return;
+    this._use(id);
   }
 
   // ══ 对外 ═══════════════════════════════════════════════════════════
@@ -123,9 +160,11 @@ export class Screw {
     this.bolt = null;
     this.busy = false;
     this.tool = null;
+    this._setCursor('');
     this.ctx.bolts.hideTools();
     // 翻页可能正好落在一次拖拽中间 —— 手指还按着就交还轨道控制，剩下半程会变成转镜头。留给 onUp
     if (!this.grabbed) this.ctx.stage.controls.enabled = true;
+    this.ctx.stage.invalidate?.();
   }
 
   /**
@@ -186,14 +225,26 @@ export class Screw {
       // 但它得记进 done：对角顺序是「这一颗必须是上一颗的对角」，
       // 翻回来重进这一步时把已拧的忘掉，剩下那一颗就永远被当成「新的一对的头一颗」
       if (this.ctx.state.fastened[id] === undefined) this._rig(id);
-      else { this.ctx.bolts.spawn(id); s.done.push(id); }
+      else {
+        const obj = this.ctx.bolts.spawn(id);
+        obj.visible = !this._isThreadPart(id);
+        this.ctx.bolts.setSeated(id, 1);
+        s.done.push(id);
+      }
     }
     s.total = list.length;
     // 动手的步骤一开始就把机位钉死，手上对位时画面不会自己漂
     this.ctx.stage.hold(true);
-    if (s.pending.size) this._use(list.find((id) => s.pending.has(id)));
+    if (s.pending.size) this._use(this._nextId());
     else wait(0).then(() => { if (this.session === s) s.onAll?.(); });
     return s;
+  }
+
+  /** 这颗紧固件是不是长在旋入件（脚踏）上、无需另画程序化螺栓 */
+  _isThreadPart(id) {
+    return this.ctx.bom.parts.some(
+      (p) => p.install?.kind === 'thread' && (p.fasten ?? []).includes(id),
+    );
   }
 
   /** 备好一颗：算出它的轴、进给量与极角基准，把螺栓摆到还没拧的位置 */
@@ -208,9 +259,7 @@ export class Screw {
      * 而它还会跟着脚踏一起被拖走，看着像零件在裂开。
      * 仍然要 spawn：它是拾取判定与工具落点的锚，只是不画出来。
      */
-    obj.visible = !this.ctx.bom.parts.some(
-      (p) => p.install?.kind === 'thread' && (p.fasten ?? []).includes(id),
-    );
+    obj.visible = !this._isThreadPart(id);
     if (!this.rest.has(id)) this.rest.set(id, obj.quaternion.clone());
 
     // 极角的零向量：取一个与轴不平行的方向去掉轴向分量。u0 × 轴向 的次序定死右手为正
@@ -247,6 +296,8 @@ export class Screw {
     this.tool = this.ctx.bolts.useTool(b.f.tool);
     this._place(b);
     this.ctx.fx?.ring?.(b.obj.position.clone(), b.axis.clone(), { r1: ringR(b.f) });
+    this.session?.onSelect?.(id);
+    this.ctx.stage.invalidate?.();
   }
 
   // ══ 一颗的状态 → 画面 ═══════════════════════════════════════════════
@@ -267,11 +318,18 @@ export class Screw {
       this.tool.position.copy(b.obj.position);
       this.tool.quaternion.copy(b.toolRest).premultiply(rot);
     }
+    this.ctx.stage.invalidate?.();
   }
 
   _report(b) {
     const depth = clamp01(b.progress / b.feedAngle);
-    this.session?.onProgress?.({ id: b.f.id, depth, turns: b.progress / TAU });
+    this.session?.onProgress?.({
+      id: b.f.id,
+      depth,
+      turns: b.progress / TAU,
+      totalTurns: b.f.turns,
+      wrong: b.progress < 0,
+    });
   }
 
   /**
@@ -283,6 +341,8 @@ export class Screw {
     const b = this.bolt;
     const s = this.session;
     if (!b || !s) return;
+    // 已经拧到底的螺栓不再因松手前轻微回抖而退出来
+    if (b.tight) return;
     const f = b.f;
     const wrongWay = next <= -WRONG_LIMIT;
     const prev = b.progress;
@@ -355,18 +415,21 @@ export class Screw {
     if (!orderOk) { s.crossOk = false; this.ctx.state.crossOrderOk = false; }
 
     this.ctx.state.fastened = { ...this.ctx.state.fastened, [id]: true };
+    this.ctx.engine?.syncPending?.();
     this.ctx.fx?.ring?.(b.obj.position.clone(), b.axis.clone(), { r1: ringR(b.f) });
 
     s.onEach?.(id, {
       orderOk, index: s.done.length, total: s.total, remaining: s.pending.size,
     });
 
-    const next = [...s.pending][0];
+    // 必须走 _nextId()：对角组拧完一颗后，工具应自动落到它的对角那一颗，而不是按数组顺序落到相邻颗
+    const next = this._nextId();
     if (next) { this._use(next); return; }
     if (s.order === 'cross' && s.crossOk) this.ctx.state.crossOrderOk = true;
     this.bolt = null;
     this.tool = null;
     this.ctx.bolts.hideTools();
+    s.onSelect?.(null);
     s.onAll?.();
   }
 
@@ -459,6 +522,7 @@ export class Screw {
   onDown(e) {
     const s = this.session;
     if (!s || this.busy || this.ctx.hud.modalOpen) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const ray = this._cast(e);
     const p = this._px(e);
     const b = this._pick(p);
@@ -490,6 +554,9 @@ export class Screw {
     this.active = a;
     this.grabbed = true;
     this.ctx.stage.controls.enabled = false;      // 按下即夺权
+    this._setCursor('grabbing');
+    try { this.ctx.stage.canvas.setPointerCapture?.(e.pointerId); } catch { /* 合成事件无活跃指针 */ }
+    e.stopImmediatePropagation();
     e.preventDefault();
   }
 
@@ -522,6 +589,10 @@ export class Screw {
     // 松手才交还 —— 且必须排在提前 return 之前，拧反那一路也要收得回来
     if (this.grabbed && (!this.active || e.pointerId === this.active.pid)) {
       this.grabbed = false;
+      this._setCursor('');
+      if (e?.pointerId !== undefined) {
+        try { this.ctx.stage.canvas.releasePointerCapture?.(e.pointerId); } catch { /* 忽略 */ }
+      }
       this.ctx.stage.controls.enabled = true;
     }
     const a = this.active;

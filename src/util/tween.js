@@ -24,6 +24,9 @@ export const reducedMotion = () =>
 
 const running = new Set();
 
+/** 是否有正在运行的补间 —— 舞台按需渲染靠它决定要不要保活帧循环 */
+export const hasActive = () => running.size > 0;
+
 export function tick(dt) {
   for (const tw of [...running]) tw._step(dt);
 }

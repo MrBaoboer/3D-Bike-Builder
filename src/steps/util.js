@@ -407,27 +407,98 @@ const TOOL_NAME = {
 };
 
 /**
- * 拧一颗的标准铺陈：开会话，挂上「帮我拧上」。
+ * 拧一颗的标准铺陈：开会话，挂上「帮我拧上」与实时圈数反馈。
+ * 回访已经拧好的步骤时不再挂无响应的「帮我拧上」，改为「再拧一遍」。
  * 步骤脚本一律走这里，不自接 screw 的钩子（onProgress 收的是对象，容易接错）。
  */
 export function fasten(ctx, fastenerId, hooks = {}) {
   const f = ctx.bom.fastener(fastenerId);
-  ctx.screw.begin({
-    fastenerId,
-    onProgress: hooks.onProgress,
-    onTight: hooks.onTight,
-    onWrongWay: hooks.onWrongWay,
-  });
-  ctx.hud.setAlts([{ label: '帮我拧上', ico: 'wrench', onClick: () => ctx.screw.autoRun(fastenerId) }]);
+  const baseCue = ctx.engine?.current?.cue || '';
+  const start = () => {
+    const s = ctx.screw.begin({
+      fastenerId,
+      onProgress: (p) => {
+        if (p.turns > 0.08 && p.depth < 1) {
+          ctx.hud.setCue(`已拧 ${Math.min(p.totalTurns, p.turns).toFixed(1)} / ${p.totalTurns} 圈`, { quiet: true });
+        } else if (baseCue) {
+          ctx.hud.setCue(baseCue, { quiet: true });
+        }
+        hooks.onProgress?.(p);
+      },
+      onTight: (id) => {
+        if (baseCue) ctx.hud.setCue(baseCue, { quiet: true });
+        hooks.onTight?.(id);
+      },
+      onWrongWay: hooks.onWrongWay,
+    });
+    if (s.pending.size) {
+      ctx.hud.setAlts([{ label: '帮我拧上', ico: 'wrench', onClick: () => ctx.screw.autoRun(fastenerId) }]);
+    } else {
+      ctx.hud.setAlts([{
+        label: '再拧一遍',
+        ico: 'rotate',
+        onClick: () => {
+          const next = { ...ctx.state.fastened };
+          delete next[fastenerId];
+          ctx.state.fastened = next;
+          hooks.onReset?.();
+          start();
+          ctx.engine?.syncPending?.();
+        },
+      }]);
+    }
+    return s;
+  };
+  start();
   return f;
 }
 
 /** 同上，一组交叉拧紧的（面盖那四颗） */
 export function fastenGroup(ctx, group, hooks = {}) {
-  ctx.screw.beginGroup({
-    group,
-    onEach: hooks.onEach,
-    onAll: hooks.onAll,
-  });
-  ctx.hud.setAlts([{ label: '帮我拧上', ico: 'wrench', onClick: () => ctx.screw.autoRun() }]);
+  const baseCue = ctx.engine?.current?.cue || '';
+  const shortOf = (id) => String(ctx.bom.fastener(id).name || '').split('·').pop().trim();
+  const start = () => {
+    const ids = ctx.bom.groupOf(group).map((f) => f.id);
+    const hadPending = ids.some((id) => ctx.state.fastened[id] === undefined);
+    const s = ctx.screw.beginGroup({
+      group,
+      onSelect: hooks.onSelect,
+      onProgress: (p) => {
+        if (p.turns > 0.08 && p.depth < 1) {
+          ctx.hud.setCue(
+            `正在拧「${shortOf(p.id)}」· ${Math.min(p.totalTurns, p.turns).toFixed(1)} / ${p.totalTurns} 圈`,
+            { quiet: true },
+          );
+        }
+        hooks.onProgress?.(p);
+      },
+      onEach: (id, info) => {
+        if (baseCue) ctx.hud.setCue(baseCue, { quiet: true });
+        hooks.onEach?.(id, info);
+      },
+      onAll: () => {
+        if (baseCue) ctx.hud.setCue(baseCue, { quiet: true });
+        if (hadPending) hooks.onAll?.();
+      },
+    });
+    if (s.pending.size) {
+      ctx.hud.setAlts([{ label: '帮我拧上', ico: 'wrench', onClick: () => ctx.screw.autoRun() }]);
+    } else {
+      ctx.hud.setAlts([{
+        label: '再拧一遍',
+        ico: 'rotate',
+        onClick: () => {
+          const next = { ...ctx.state.fastened };
+          for (const id of ids) delete next[id];
+          ctx.state.fastened = next;
+          ctx.state.crossOrderOk = null;
+          hooks.onReset?.();
+          start();
+          ctx.engine?.syncPending?.();
+        },
+      }]);
+    }
+    return s;
+  };
+  start();
 }

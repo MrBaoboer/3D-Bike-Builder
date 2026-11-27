@@ -6,8 +6,9 @@
 
 const S = {
   // ── 导航与状态 ──
-  'arrow-left':  '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
-  'arrow-right': '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  'arrow-left':   '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  'arrow-right':  '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  'chevron-down': '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
   menu:  '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   check: '<path d="M5 12.6 9.4 17 19 7.4"/>',
   warn:  '<path d="M12 3.8 21.4 19.6H2.6z"/><path d="M12 9.6v4.4"/><circle cx="12" cy="17" r=".9"/>',

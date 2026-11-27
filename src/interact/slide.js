@@ -63,7 +63,13 @@ export class Slide {
     this._down = (e) => this.onDown(e);
     this._move = (e) => this.onMove(e);
     this._up = (e) => this.onUp(e);
-    c.addEventListener('pointerdown', this._down);
+    this._hover = (e) => this.#onHover(e);
+    this._leave = () => this.#setCursor('');
+    // 捕获阶段先于 OrbitControls 接管：抓到零件时不触发 OrbitControls start，
+    // 正在落稳的运镜不会被误打断，也不会和轨道控制抢指针捕获
+    c.addEventListener('pointerdown', this._down, { capture: true });
+    c.addEventListener('pointermove', this._hover);
+    c.addEventListener('pointerleave', this._leave);
     addEventListener('pointermove', this._move);
     addEventListener('pointerup', this._up);
     addEventListener('pointercancel', this._up);
@@ -72,10 +78,33 @@ export class Slide {
   dispose() {
     this.cancel();
     const c = this.ctx.stage.canvas;
-    c.removeEventListener('pointerdown', this._down);
+    c.removeEventListener('pointerdown', this._down, { capture: true });
+    c.removeEventListener('pointermove', this._hover);
+    c.removeEventListener('pointerleave', this._leave);
     removeEventListener('pointermove', this._move);
     removeEventListener('pointerup', this._up);
     removeEventListener('pointercancel', this._up);
+  }
+
+  #setCursor(v) {
+    if (this._cursor === v) return;
+    this._cursor = v;
+    this.ctx.stage.canvas.style.cursor = v;
+  }
+
+  #onHover(e) {
+    if (e.pointerType !== 'mouse' || e.buttons !== 0 || this.active || !this.session?.pending.size || this.ctx.hud?.modalOpen) {
+      if (!this.active && this._cursor === 'grab') this.#setCursor('');
+      return;
+    }
+    this._hoverEv = e;
+    if (this._hoverRaf) return;
+    this._hoverRaf = requestAnimationFrame(() => {
+      this._hoverRaf = 0;
+      const ev = this._hoverEv;
+      if (!ev || this.active || !this.session?.pending.size) return;
+      this.#setCursor(this.#pick(ev) ? 'grab' : '');
+    });
   }
 
   /**
@@ -128,6 +157,7 @@ export class Slide {
     const s = this.session;
     this.session = null;
     this.active = null;
+    this.#setCursor('');
     if (s) {
       for (const id of s.pending) this.#setU(s.items.get(id), 1);
       for (const [f] of s.followers ?? []) this.#setU(s.items.get(f), 1);
@@ -135,6 +165,7 @@ export class Slide {
     }
     // 翻页可能正落在一次拖拽中间：手指还按着就交还轨道控制，剩下半程会变成转镜头。留给 onUp
     if (!this.grabbed) this.ctx.stage.controls.enabled = true;
+    this.ctx.stage.invalidate?.();
   }
 
   /**
@@ -233,6 +264,7 @@ export class Slide {
       n.obj.position.copy(n.home).add(v.copy(world).applyMatrix3(n.basis));
     }
     rig.u = 1;   // 逻辑上仍算「在装配位」，退出时 park(id, 1) 一次归位
+    this.ctx.stage.invalidate?.();
   }
 
   /**
@@ -250,6 +282,7 @@ export class Slide {
       n.obj.position.copy(n.home).addScaledVector(n.step, travel);
       if (lean) n.obj.position.add(v.copy(lean).applyMatrix3(n.basis));
     }
+    this.ctx.stage.invalidate?.();
   }
 
   /** 这一件的从动件（连成一体、跟着它动的那几件） */
@@ -397,6 +430,7 @@ export class Slide {
   onDown(e) {
     const s = this.session;
     if (!s || this.active || this.ctx.hud?.modalOpen) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const hit = this.#pick(e);
     if (!hit) return;
     // 抓到从动件（比如牙盘）时，驱动的仍是它连着的那一件
@@ -430,6 +464,9 @@ export class Slide {
     };
     this.grabbed = true;
     this.ctx.stage.controls.enabled = false;
+    this.#setCursor('grabbing');
+    try { this.ctx.stage.canvas.setPointerCapture?.(e.pointerId); } catch { /* 合成事件无活跃指针 */ }
+    e.stopImmediatePropagation();
     e.preventDefault();
   }
 
@@ -488,6 +525,10 @@ export class Slide {
     // 松手才交还，且必须排在提前 return 之前 —— 拖歪那一路也要收得回来
     if (this.grabbed) {
       this.grabbed = false;
+      this.#setCursor('');
+      if (e?.pointerId !== undefined) {
+        try { this.ctx.stage.canvas.releasePointerCapture?.(e.pointerId); } catch { /* 忽略 */ }
+      }
       this.ctx.stage.controls.enabled = true;
     }
     if (!a) return;
@@ -572,6 +613,7 @@ export class Slide {
     const booked = { ...this.ctx.state.installed, [partId]: true };
     for (const f of this.#followersOf(partId)) booked[f.id] = true;
     this.ctx.state.installed = booked;
+    this.ctx.engine?.syncPending?.();
     s.onSeat?.(partId, s.seated, s.total);
 
     if (s.pending.size) {

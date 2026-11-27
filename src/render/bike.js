@@ -7,9 +7,10 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // public/ 下的东西由 Vite 原样发到站点根，不参与打包 ——
-// 必须走 BASE_URL 拼路径，不能用 import.meta.url（那会让 rolldown 试图把 12MB 打进产物）
+// 必须走 BASE_URL 拼路径，不能用 import.meta.url（那会让 rolldown 试图把整车模型打进 JS 产物）
 const MODEL_URL = `${import.meta.env.BASE_URL}models/CarbonFrameBike.glb`;
 
 /** iOS AR QuickLook 的假阴影贴片，网页里是糊在车底的黑面 —— 加载后摘掉 */
@@ -38,9 +39,13 @@ export class Bike {
   }
 
   async load(onProgress) {
+    await MeshoptDecoder.ready;
     const loader = new GLTFLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(MODEL_URL, (e) => {
-      if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+      const ratio = e.lengthComputable && e.total > 0 ? Math.min(1, e.loaded / e.total) : null;
+      onProgress?.(ratio, e.loaded, e.lengthComputable ? e.total : 0);
     });
 
     this.root = gltf.scene;
@@ -131,6 +136,10 @@ export class Bike {
       const pos = geo.attributes.position;
       const nrm = geo.attributes.normal;
       geo.computeBoundingSphere();
+      // 烘焙结果写入全新的 Float32BufferAttribute：经过 KHR_mesh_quantization 量化后的
+      // position/normal 可能是 Int16/Int8 归一化缓冲，原地 setXYZ 会把世界浮点截断损坏
+      const outPos = new Float32Array(pos.count * 3);
+      const outNrm = nrm ? new Float32Array(nrm.count * 3) : null;
       // 法线走差分：蒙皮是仿射变换，skin(p+εn)−skin(p) 精确等于旋转后的 εn
       const eps = Math.max(1e-6, geo.boundingSphere.radius * 1e-3);
       for (let i = 0; i < pos.count; i++) {
@@ -141,12 +150,14 @@ export class Bike {
           s.applyBoneTransform(i, p2);
         }
         s.applyBoneTransform(i, v);
-        pos.setXYZ(i, v.x, v.y, v.z);
+        outPos[i * 3] = v.x; outPos[i * 3 + 1] = v.y; outPos[i * 3 + 2] = v.z;
         if (nrm) {
           n.copy(p2).sub(v).normalize();
-          nrm.setXYZ(i, n.x, n.y, n.z);
+          outNrm[i * 3] = n.x; outNrm[i * 3 + 1] = n.y; outNrm[i * 3 + 2] = n.z;
         }
       }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+      if (outNrm) geo.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
       geo.deleteAttribute('skinIndex');
       geo.deleteAttribute('skinWeight');
       // 顶点全换过了，包围体必须重算 —— 射线的粗筛用它，留着旧的会滤掉真命中
@@ -216,11 +227,14 @@ export class Bike {
         }
         for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
           if (!m.emissive) continue;
+          // 哑光橡胶胎（高粗糙度、低金属度）叠加过强暖橙会发棕发脏，适当压轻一半
+          const isMatteRubber = (m.roughness ?? 0.5) > 0.72 && (m.metalness ?? 0) < 0.2;
           m.emissive.setHex(color);
-          m.emissiveIntensity = strength;
+          m.emissiveIntensity = isMatteRubber ? strength * 0.55 : strength;
         }
       });
     }
+    this.onChange?.();
   }
 
   /** 把这块网格换回它原来那份共用材质，复制出来的那份就地释放 */
@@ -233,10 +247,17 @@ export class Bike {
   }
 
   clearHighlights() {
+    if (!this._glow.size) return;
     for (const mesh of [...this._glow.keys()]) this.#unglow(mesh);
+    this.onChange?.();
   }
 
-  setVisible(name, on) { this.get(name).visible = on; }
+  setVisible(name, on) {
+    const o = this.get(name);
+    if (o.visible === on) return;
+    o.visible = on;
+    this.onChange?.();
+  }
 
   dispose() {
     this.root?.traverse((o) => {

@@ -24,5 +24,5 @@ GitHub Pages 首次使用前要在仓库 Settings → Pages 里把 Source 选成
 改它之后**必须重跑 `npm run smoke`**：`connect-src` 少放 `blob:` 的话，GLTFLoader 取不到贴图，而页面看上去还是「能开」。
 CSP 只进构建产物，不进 `index.html`：开发期 Vite 靠动态 `<style>` 注样式，`style-src 'self'` 会让 `npm run dev` 白屏。
 
-`vercel.json` 另发一组安全响应头。缓存分两档：`/assets/` 里的产物带内容哈希，给一年 immutable；`/models/` 下那份 GLB 文件名固定、没有哈希，只给七天。
+`vercel.json` 另发一组 HTTP 安全响应头（含 `X-Frame-Options: DENY` 与带 `frame-ancestors 'none'` 的 CSP）。缓存分两档：`/assets/` 里的产物带内容哈希，给一年 immutable；`/models/` 下那份 GLB 文件名固定、没有哈希，给七天加 `stale-while-revalidate=86400`。
 标成 immutable 的话，换了模型也刷不掉浏览器里那份旧的。

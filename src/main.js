@@ -25,7 +25,7 @@ import { Fx } from './render/fx.js';
 import { Bolts } from './render/bolt.js';
 import { Bom } from './core/bom.js';
 import manifest from '../assets/bike.manifest.json';
-import { state, resetRun } from './core/state.js';
+import { state, onStateChange, resetRun, readSavedRun, restoreSavedRun } from './core/state.js';
 import { HUD } from './ui/hud.js';
 import { Arrows } from './ui/guides.js';
 import { SFX, unlockAudio } from './audio/sfx.js';
@@ -34,19 +34,26 @@ import { Screw } from './interact/screw.js';
 import { Pick } from './interact/pick.js';
 import { Engine } from './app/engine.js';
 import { Build } from './app/build.js';
-import { tick as tickTweens } from './util/tween.js';
+import { tick as tickTweens, hasActive as hasActiveTweens } from './util/tween.js';
 import { acts, PHASES } from './steps/acts.js';
 
 const cover = document.getElementById('cover');
 const coverIn = cover.querySelector('.cover-in');
+const coverBarWrap = cover.querySelector('.cover-bar');
 const coverBar = document.getElementById('cover-bar');
 const coverMsg = document.getElementById('cover-msg');
 const coverAct = document.getElementById('cover-act');
 
 const progress = (p, msg) => {
-  coverBar.style.width = `${Math.round(p * 100)}%`;
+  if (p === null) {
+    coverBarWrap.classList.add('indet');
+  } else {
+    coverBarWrap.classList.remove('indet');
+    coverBar.style.width = `${Math.round(p * 100)}%`;
+  }
   if (msg) coverMsg.textContent = msg;
 };
+const fmtMB = (b) => `${(b / 1048576).toFixed(1)} MB`;
 const frame = () => new Promise((r) => setTimeout(r, 16));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,8 +87,11 @@ async function main() {
     coverMsg.textContent = '浏览器回收了图形资源，正在找回画面';
   });
   stage.canvas.addEventListener('webglcontextrestored', () => {
+    stage.rebuildEnv();
+    stage.setTheme(state.theme);
     stage.resize();
     stage.start();
+    stage.invalidate(4);
     coverMsg.classList.remove('bad');
     coverMsg.hidden = true;
     cover.dataset.ready = '1';
@@ -95,16 +105,22 @@ async function main() {
     }
   });
 
-  // 加载期只报两件事：读模型（占九成时间，进度条说得清）、正在架好
+  // 加载期报精确下载量与百分比；拿不到 Content-Length 时走不确定动效，绝不卡死在 0%
   await frame();
   const bike = new Bike(stage.scene);
   try {
-    await bike.load((p) => progress(p * 0.85, '正在把车搬进来'));
+    await bike.load((ratio, loaded, total) => {
+      if (ratio !== null && total > 0) {
+        progress(ratio * 0.85, `正在把车搬进来 · ${fmtMB(loaded)} / ${fmtMB(total)}`);
+      } else if (loaded > 0) {
+        progress(null, `正在把车搬进来 · ${fmtMB(loaded)}`);
+      }
+    });
   } catch (e) {
     // 读不到模型多半是网络断了，不是浏览器画不了三维 —— 兜底那段 WebGL 指引在这儿全不对路
     throw Object.assign(new Error(`模型加载失败: ${e?.message || e}`), {
       userMsg: '整车模型没读下来',
-      userWhy: '多半是网络断了一下，刷新就好。模型有 12 MB，慢网络要多等一会儿。',
+      userWhy: '多半是网络断了一下，刷新就好。慢网络请稍等几秒再试。',
     });
   }
 
@@ -112,9 +128,17 @@ async function main() {
   // 封面还挡着时界面不该在背后待命 —— 封面一变半透，顶栏会透出来，
   // 而它说的还是「第 0 步」。等按下「开始装车」再摆出来
   hud.showChrome(false);
+  // 启动时把持久化下来的声音开关同步给音效引擎（否则静音刷新后会重新出声）
+  SFX.setEnabled(state.sound);
   const fx = new Fx(stage.scene, tier);
   const guides = new Arrows(stage.scene);
   const bolts = new Bolts(stage.scene, BOM);
+  const wake = () => stage.invalidate();
+  bike.onChange = wake;
+  bolts.onChange = wake;
+  fx.onChange = wake;
+  guides.onChange = wake;
+  stage.isActive = () => hasActiveTweens() || fx.active || guides.active;
 
   /** 全片共享上下文，键表见 docs/development.md */
   const ctx = { stage, bike, bom: BOM, bolts, hud, sfx: SFX, fx, guides, state, tier };
@@ -142,6 +166,11 @@ async function main() {
   hud.onSafeArea = (safe) => stage.setSafeArea(safe);
   hud.onSound = (v) => SFX.setEnabled(v);
   hud.onTheme = (v) => stage.setTheme(v);
+  hud.onResetCam = () => stage.resetView();
+  stage.onUserTake = (on) => hud.showResetCam(on);
+  onStateChange((k, v) => {
+    if (k === 'theme') { hud.syncTheme(); stage.setTheme(v); }
+  });
   hud.onRestart = async () => {
     resetRun();
     bolts.clear();
@@ -184,10 +213,16 @@ async function main() {
   cover.dataset.ready = '1';
   coverMsg.hidden = true;
   // 读完了，进度条就没有可说的了
-  cover.querySelector('.cover-bar').hidden = true;
+  coverBarWrap.hidden = true;
   coverAct.hidden = false;
+  const saved = readSavedRun();
+  const savedIdx = saved?.stepId ? engine.byId.get(saved.stepId) : undefined;
+  const resumeBtn = saved && savedIdx !== undefined
+    ? `<button class="btn" id="cv-resume">继续上次 · 第 ${savedIdx + 1} 步</button>`
+    : '';
   coverAct.innerHTML = `
     <button class="btn btn-primary" id="cv-go">开始装车</button>
+    ${resumeBtn}
     <button class="btn btn-text" id="cv-help">怎么操作</button>`;
   // 版式已经换档，量完再摆车
   await frame();
@@ -195,21 +230,31 @@ async function main() {
   const onCoverResize = () => { if (!cover.hidden) framePoster(); };
   addEventListener('resize', onCoverResize);
 
-  const enter = async () => {
+  const hashStep = () => {
+    const id = location.hash.replace(/^#/, '').trim();
+    return id && engine.byId.has(id) ? engine.byId.get(id) : 0;
+  };
+
+  const enter = async ({ resume = false } = {}) => {
     entered = true;
     coverAct.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     removeEventListener('resize', onCoverResize);
     cover.classList.add('gone');
     setTimeout(() => { cover.hidden = true; }, 1000);
     hud.showChrome(true);
-    if (!state.primed) {
-      state.primed = true;
-      await sleep(420);
-      await new Promise((done) => hud.guide({ label: '开始吧', onClose: done }));
+    let targetIndex;
+    if (resume) {
+      const stepId = restoreSavedRun();
+      targetIndex = stepId && engine.byId.has(stepId) ? engine.byId.get(stepId) : 0;
+    } else {
+      resetRun();
+      targetIndex = hashStep();
     }
-    await engine.go(0);
+    // 直接进入舞台，不在开场弹出四条说明书打断兴致；操作提示随首个动手步骤渐进给出
+    await engine.go(targetIndex);
   };
-  coverAct.querySelector('#cv-go').addEventListener('click', enter);
+  coverAct.querySelector('#cv-go').addEventListener('click', () => enter({ resume: false }));
+  coverAct.querySelector('#cv-resume')?.addEventListener('click', () => enter({ resume: true }));
   coverAct.querySelector('#cv-help').addEventListener('click', () => hud.guide({ full: true }));
 }
 

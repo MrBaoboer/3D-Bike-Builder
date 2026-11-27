@@ -37,6 +37,17 @@ const HEAD = {
 
 const MM = 0.001;   // 本项目 1 单位 = 1 米，标准件表是毫米
 
+/** 凹孔底面：只挖到头高的六成，底下要有肉 —— 挖穿了就成了空心管 */
+function socketFloor(r, hHead) {
+  const floor = new THREE.Mesh(
+    new THREE.CylinderGeometry(r * 1.02, r * 1.02, hHead * 0.4, 6),
+    MATS.dark,
+  );
+  floor.rotation.x = Math.PI / 2;
+  floor.position.z = hHead * 0.2;
+  return floor;
+}
+
 /**
  * 头部的内六角凹孔。
  * 用 Shape 的 holes 挖出来再挤出 —— 真的是个洞，受光正确。
@@ -59,14 +70,7 @@ function headWithSocket(rHead, hHead, acrossFlats, bevel = 0) {
     depth: hHead, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2,
     curveSegments: 24,
   });
-  // 凹孔只挖到头高的六成，底下要有肉 —— 挖穿了就成了空心管
-  const floor = new THREE.Mesh(
-    new THREE.CylinderGeometry(r * 1.02, r * 1.02, hHead * 0.4, 6),
-    MATS.dark,
-  );
-  floor.rotation.x = Math.PI / 2;
-  floor.position.z = hHead * 0.2;
-  return { geo: g, floor };
+  return { geo: g, floor: socketFloor(r, hHead) };
 }
 
 /**
@@ -92,12 +96,13 @@ export function bolt(kind = 'socket', m = 5, lenMm = 12) {
     head.rotation.x = Math.PI / 2;
     head.position.z = hHead / 2;
     g.add(head);
-    const { floor } = headWithSocket(rHead, hHead, spec.hex * MM);
+    const rHex = (spec.hex * MM) / Math.sqrt(3);
+    const floor = socketFloor(rHex, hHead);
     floor.position.z = hHead * 0.55;
     g.add(floor);
     // 沉头的内六角要另外挖：锥台上不好直接布尔，用一个深色六棱柱压进去示意
     const hex = new THREE.Mesh(
-      new THREE.CylinderGeometry(spec.hex * MM / Math.sqrt(3), spec.hex * MM / Math.sqrt(3), hHead * 0.66, 6),
+      new THREE.CylinderGeometry(rHex, rHex, hHead * 0.66, 6),
       MATS.dark,
     );
     hex.rotation.x = Math.PI / 2;
@@ -211,6 +216,8 @@ const TOOL_MAKERS = {
 };
 
 const Z = new THREE.Vector3(0, 0, 1);
+const _negAxis = new THREE.Vector3();
+const _spinQ = new THREE.Quaternion();
 
 /**
  * 场景里的螺丝与工具管理器（ctx.bolts）。
@@ -265,6 +272,7 @@ export class Bolts {
 
     this.scene.add(o);
     this.items.set(f.id, o);
+    this.onChange?.();
     return o;
   }
 
@@ -279,14 +287,17 @@ export class Bolts {
     if (!o) return;
     const back = (1 - Math.max(0, Math.min(1, ratio))) * 0.018;
     o.position.copy(o.userData.seatPos).addScaledVector(o.userData.axis, -back);
+    this.onChange?.();
   }
 
   /** 让螺栓绕自身轴转到某个角度（弧度），拧的动画用 */
   setSpin(id, rad) {
     const o = this.items.get(id);
     if (!o) return;
-    const q = new THREE.Quaternion().setFromAxisAngle(o.userData.axis, rad);
-    o.quaternion.setFromUnitVectors(Z, o.userData.axis.clone().negate()).premultiply(q);
+    _spinQ.setFromAxisAngle(o.userData.axis, rad);
+    _negAxis.copy(o.userData.axis).negate();
+    o.quaternion.setFromUnitVectors(Z, _negAxis).premultiply(_spinQ);
+    this.onChange?.();
   }
 
   /**
@@ -313,10 +324,14 @@ export class Bolts {
   useTool(kind) {
     const o = this.tool(kind);
     for (const t of this.tools.values()) t.visible = t === o;
+    this.onChange?.();
     return o;
   }
 
-  hideTools() { for (const t of this.tools.values()) t.visible = false; }
+  hideTools() {
+    for (const t of this.tools.values()) t.visible = false;
+    this.onChange?.();
+  }
 
   remove(id) {
     const o = this.items.get(id);
@@ -324,6 +339,7 @@ export class Bolts {
     o.removeFromParent();
     o.traverse((n) => n.geometry?.dispose?.());   // 材质是共用的，绝不能 dispose
     this.items.delete(id);
+    this.onChange?.();
   }
 
   clear() { for (const id of [...this.items.keys()]) this.remove(id); }

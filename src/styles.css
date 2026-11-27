@@ -122,6 +122,14 @@
   background: var(--accent);
   transition: width var(--t-slow) var(--ease);
 }
+.cover-bar.indet > i {
+  width: 38% !important;
+  animation: bar-indet 1.2s var(--ease-in-out) infinite;
+}
+@keyframes bar-indet {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
+}
 
 .cover-msg {
   margin: var(--s3) 0 0;
@@ -197,7 +205,8 @@
   margin: var(--s6) 0 0;
   font-size: var(--fs-mark);
   letter-spacing: var(--ls-wide);
-  color: var(--text-4);
+  /* 正文信息不用 --text-4（2.3:1 过不了可读下限），走 --text-3 过 4.5:1 */
+  color: var(--text-3);
 }
 
 /*

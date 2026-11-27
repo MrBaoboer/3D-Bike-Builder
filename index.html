@@ -5,13 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>山地车组装指南 · 3D 分步交互说明书</title>
 <meta name="description" content="一台全避震山地车，从一根车架装到能骑走。二十七个大件、七颗螺丝，每一件亲手装上去。" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="山地车组装指南 · 3D 分步交互说明书" />
+<meta property="og:description" content="一台全避震山地车，从一根车架装到能骑走。二十七个大件、七颗螺丝，每一件亲手装上去。" />
+<meta property="og:url" content="https://build-bike.vercel.app/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="山地车组装指南 · 3D 分步交互说明书" />
+<meta name="twitter:description" content="一台全避震山地车，从一根车架装到能骑走。二十七个大件、七颗螺丝，每一件亲手装上去。" />
 <meta name="color-scheme" content="light dark" />
 <!-- 地址栏配色。值由界面层按当前主题的 --paper 令牌写入，见 ui/hud.js 的 #paintTheme -->
 <meta name="theme-color" content="#e9ecf1" />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🚲</text></svg>" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23b0491a' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8.5' cy='21' r='5.5'/%3E%3Ccircle cx='23.5' cy='21' r='5.5'/%3E%3Cpath d='M8.5 21 14 12h6.5l3 9M14 12l2.5 9h-8M11.5 9h5M20 9h3.5'/%3E%3C/svg%3E" />
+<link rel="preload" href="./models/CarbonFrameBike.glb" as="fetch" crossorigin="anonymous" />
 </head>
 <body>
-  <canvas id="stage" aria-label="三维装配画面"></canvas>
+  <canvas id="stage" role="img" aria-label="三维装配画面"></canvas>
 
   <!--
     封面。读模型时是一块不透明挡板；车一到，宽屏让出右侧、窄屏让出上方，

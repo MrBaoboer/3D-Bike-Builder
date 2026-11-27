@@ -38,6 +38,8 @@ const devShot = () => ({
  */
 const CSP = [
   "default-src 'self'",
+  // MeshoptDecoder 解码压缩网格需要 WebAssembly；'wasm-unsafe-eval' 只放行 WASM，JS eval 依然封死
+  "script-src 'self' 'wasm-unsafe-eval'",
   // GLTFLoader 把 GLB 里的贴图切成 blob: 再取回来 —— 少了这一条，整车加载到贴图那步直接断
   "connect-src 'self' blob:",
   "img-src 'self' data: blob:",
@@ -71,6 +73,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,        // 模型与解码器一律走文件，不要内联进 JS
+    chunkSizeWarningLimit: 800,  // three 单独切 chunk 长期缓存，gzip 后约 177 KB
     rolldownOptions: {
       output: {
         codeSplitting: {

@@ -139,7 +139,8 @@ class SFXEngine {
     attack = 0.004, sweepTo = null, type = 'bandpass', decayShape = 2.2, out = null,
   } = {}) {
     const ctx = this.ctx;
-    const { out: src } = this._noise(t, dur, 1);
+    const total = dur * Math.max(1, decayShape);
+    const { out: src } = this._noise(t, total, 1);
     const bp = ctx.createBiquadFilter();
     bp.type = type;
     bp.frequency.setValueAtTime(f, t);
@@ -147,7 +148,7 @@ class SFXEngine {
     // 上扫下扫都走这一条：旋进接触刚度升高往上，滑动能量泄掉往下
     if (sweepTo) bp.frequency.exponentialRampToValueAtTime(Math.max(40, sweepTo), t + dur);
     const g = ctx.createGain();
-    const end = t + dur * decayShape;
+    const end = t + total;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, end);

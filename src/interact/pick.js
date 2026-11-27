@@ -86,6 +86,11 @@ export class Pick {
 
   #onMove(e) {
     if (!this.session || this.ctx.hud?.modalOpen) return;
+    // 正在旋转镜头或拖拽装配时不做 300+ 网格射线求交，省出主线程给手势帧率
+    if ((e.type === 'pointermove' && e.buttons !== 0) || this.ctx.slide?.active || this.ctx.screw?.active) {
+      this.#report(null, 0, 0);
+      return;
+    }
     this._pending = e;
     // 每帧最多问一次。指针事件一秒能来一百多个，而这是一次几百个网格的求交
     if (this._queued) return;

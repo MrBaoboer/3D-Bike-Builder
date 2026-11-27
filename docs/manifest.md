@@ -34,20 +34,21 @@ id 互不相撞；引用的节点名在 GLB 里存在；`dir`、`axis` 是单位
 
 ## 模型
 
-`public/models/CarbonFrameBike.glb`，12 MB，第三方素材（CC BY-SA 4.0，署名见 [assets/CREDITS.md](../assets/CREDITS.md)）。
+`public/models/CarbonFrameBike.glb`，约 3.0 MB（Brotli 传输约 2.0 MB），基于第三方 CC BY-SA 4.0 原件（11.6 MB，署名与改作说明见 [assets/CREDITS.md](../assets/CREDITS.md)）精制：
 
-选未压缩的 glTF-Binary，不选上游同目录 3.24 MB 的 glTF-Draco-KTX2：后者的 KTX2 走 ETC1S 档，码本按感知颜色优化，而这份资产 11 张贴图有 7 张是法线贴图，压方向向量会在曲面上留下着色不连续。
-要减体积应另用 UASTC 自行转制，`tools/tex-audit.mjs` 能分辨两种模式。
+- 剔除永不播放的循环爆炸动画 `Holobike_Loop` 与 AR 假阴影 `Shadows`，保留全部 749 个有名节点与完整层级
+- 几何走 `KHR_mesh_quantization` + `EXT_meshopt_compression`（由随包内置的 `MeshoptDecoder` 实时解码，零外部请求）
+- 贴图仅将超规格 2048×2048 把套图降至 1024×1024，并选择性转码高质量 WebP（法线贴图保持高画质，不走上游会导致曲面着色断层的 ETC1S）；`tools/tex-audit.mjs` 支持 PNG/JPEG/WebP/KTX2 逐张核查。
 
 ### 加载时的三件事
 
 都在 `render/bike.js`，顺序固定：
 
-1. **摘掉 `Shadows` 组。** 那是给 iOS AR QuickLook 垫的假阴影贴片，网页里是糊在车底的黑面。
+1. **摘掉残留的 `Shadows` 组**（若换入未清理原件时自动兜底）。
 2. **扶正前把：绕转向轴转 −40.212°。** 上游静止姿态里前端绕转向轴打了一个角。扶正之后前轮心回到中垂面（Z ≈ 0），前轴成为纯 −Z。
    旋转要在父空间里绕过支点的轴做；直接写 `node.rotation` 只绕节点自身原点转，前轮会甩出去。
 3. **烘焙蒙皮网格。** 上游把四根刹车油管绑在悬挂骨架上，蒙皮顶点的真身在骨骼变换之后，而 Box3、拾取、取景量的都是裸顶点 × matrixWorld，对油管会差出近一米。
-   动画永不播放，骨骼就是常量：把当前姿态烘进顶点、换成普通网格。必须排在扶正之后，扶正会动骨骼的祖先。
+   动画永不播放，骨骼就是常量：把当前姿态烘进全新的 `Float32BufferAttribute`（兼容量化输入）、换成普通网格。必须排在扶正之后，扶正会动骨骼的祖先。
 
 模型自带的 `Holobike_Loop` 是给镜头看的爆炸展开动画，一帧也不播，也不能用来反推装配方向：座管在其中几乎纯横向脱离，而立管轴是斜向上的；左右脚踏朝同一侧飞出。
 装配方向一律取几何轴（立管轴、转向轴、前轴、曲柄轴）。

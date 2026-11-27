@@ -26,9 +26,19 @@ const viewOf = (g, bin, bv) => {
   return bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
 };
 
-/** PNG IHDR / JPEG SOF 里读宽高 */
+/** PNG IHDR / JPEG SOF / WebP VP8* 里读宽高 */
 function imageSize(b) {
   if (b[0] === 0x89 && b[1] === 0x50) return { fmt: 'PNG', w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) {
+    const tag = b.subarray(12, 16).toString('ascii');
+    if (tag === 'VP8X') return { fmt: 'WebP', w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+    if (tag === 'VP8 ') return { fmt: 'WebP', w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+    if (tag === 'VP8L') {
+      const bits = b.readUInt32LE(21);
+      return { fmt: 'WebP', w: 1 + (bits & 0x3fff), h: 1 + ((bits >> 14) & 0x3fff) };
+    }
+    return { fmt: 'WebP', w: 0, h: 0 };
+  }
   if (b[0] === 0xff && b[1] === 0xd8) {
     let i = 2;
     while (i < b.length - 9) {

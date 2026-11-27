@@ -2,18 +2,18 @@
 
 ## 攻击面
 
-**纯静态站点。** 没有后端、没有账号、没有数据库、没有服务端渲染。产物是一份 HTML、两个 JS chunk、一份 CSS，加一个 12 MB 的模型文件。
+**纯静态站点。** 没有后端、没有账号、没有数据库、没有服务端渲染。产物是一份 HTML、两个 JS chunk、一份 CSS，加一个约 3 MB 的压缩模型文件。
 
-**不向任何外部域名发请求。** 没有 CDN、没有外链字体、没有统计、没有第三方脚本。生产产物注入一条 CSP（`vite.config.js`）：
+**不向任何外部域名发请求。** 没有 CDN、没有外链字体、没有统计、没有第三方脚本。生产产物注入一条 CSP（`vite.config.js`，同时在 `vercel.json` 通过 HTTP 响应头补齐 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`）：
 
 ```
-default-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:;
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; img-src 'self' data: blob:;
 object-src 'none'; base-uri 'self'; form-action 'none'
 ```
 
-`blob:` 是给 GLTFLoader 的，它把 GLB 里的贴图切成 blob 再取回来；`data:` 是给首页那枚 SVG favicon 的。
+`'wasm-unsafe-eval'` 仅允许 WebAssembly 编译（供随包内联的 `MeshoptDecoder` 解码压缩网格），JS `eval` 与内联脚本依然封死；`blob:` 给 GLTFLoader 读取内嵌贴图；`data:` 给首页那枚矢量 SVG favicon。
 
-**没有 cookie，不做追踪。** localStorage 里只有三个偏好：深浅主题、声音开关、是否看过操作说明。装到哪一步一概不存。
+**没有 cookie，不做追踪。** localStorage 里只有设备偏好（`bike.v1.state`：深浅主题、声音开关、首次提示）与一份纯本地的装配断点（`bike.v1.run`），随时随「从头再来」清空，从不外发。
 
 **音效是实时合成的**，不加载任何音频文件。
 

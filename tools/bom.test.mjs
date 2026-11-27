@@ -186,7 +186,7 @@ test('奇数颗或不足四颗都不谈对角', () => {
 
 // ── 真实清单：内容层依赖的那几条 ──
 
-test('真实清单：二十六个件、七颗紧固件，id 与步骤脚本写死的常量对得上', () => {
+test('真实清单：二十七个件、七颗紧固件，id 与步骤脚本写死的常量对得上', () => {
   const bom = new Bom(real);
   assert.deepEqual(bom.counts, { parts: 27, fasteners: 7 });
   for (const id of ['rear-pivot', 'swingarm-left', 'swingarm-right', 'shock', 'bash-guard',

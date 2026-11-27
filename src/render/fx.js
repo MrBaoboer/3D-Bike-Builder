@@ -27,6 +27,9 @@ export class Fx {
     this.sparks = [];
   }
 
+  /** 是否有活跃粒子/涟漪 —— 供舞台按需渲染判断 */
+  get active() { return this.rings.length > 0 || this.sparks.length > 0; }
+
   /**
    * 一圈扩散的环，用于「这里到位了」。axis 是环所在平面的法线。
    * r1 由调用方按被标记那件东西的尺度给 —— 拧螺丝那几步的取景只有十几厘米宽，
@@ -40,6 +43,7 @@ export class Fx {
     m.renderOrder = 8;
     this.scene.add(m);
     this.rings.push({ m, geo, t: 0, dur, r0, r1 });
+    this.onChange?.();
     return m;
   }
 
@@ -59,6 +63,7 @@ export class Fx {
     pts.renderOrder = 8;
     this.scene.add(pts);
     this.sparks.push({ pts, geo, v, t: 0, dur: 0.5 });
+    this.onChange?.();
   }
 
   update(dt) {

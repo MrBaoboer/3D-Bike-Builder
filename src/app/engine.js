@@ -36,6 +36,14 @@ export class Engine {
         this.next();
         return;
       }
+      if ((e.key === 'r' || e.key === 'R') && !ctx.hud.menuOpen
+        && !el?.closest('input, select, textarea, [role="menu"]')) {
+        if (ctx.stage.userTook) {
+          e.preventDefault();
+          ctx.stage.resetView();
+        }
+        return;
+      }
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       if (ctx.hud.menuOpen || el?.closest('input, select, textarea, [role="menu"]')) return;
       e.preventDefault();
@@ -109,6 +117,11 @@ export class Engine {
     return null;
   }
 
+  /** 同步「下一步」按钮的语义提示：还有未装件时是「演示这一件」，做完才是「下一步」 */
+  syncPending() {
+    this.ctx.hud.setNextPending?.(!!this.pending);
+  }
+
   /**
    * 演这一步剩下的一件。演了返回 true，调用方据此不翻页。
    * 走各原语自己的降级路径，与手拖共用同一条代码，该看该听的一样不少。
@@ -126,6 +139,7 @@ export class Engine {
     } finally {
       this.busy = false;
     }
+    this.syncPending();
     // 还剩别的没演完就再亮一次箭头：它此刻的意思是「还有，接着按」
     if (this.pending) this.ctx.hud.readyNext();
     this.#drain();
@@ -160,6 +174,8 @@ export class Engine {
       // ── 进入 ──
       this.index = i;
       const s = this.current;
+      ctx.state.stepId = s.id;
+      try { history.replaceState(null, '', `#${s.id}`); } catch { /* 受限环境忽略 */ }
 
       // 在场件集合按步现推。必须排在 enter 之前：这一步要装的那件得先在场，
       // enter 才能把它摆到预备位
@@ -183,6 +199,8 @@ export class Engine {
       }
       if (s.note) ctx.hud.setNote(s.note);
       if (s.enter) await s.enter(ctx, this);
+      this.syncPending();
+      ctx.stage.invalidate?.();
 
       /*
        * 指到哪件报哪件的名字，每一步都挂，除非步骤声明 noPick。
@@ -219,6 +237,7 @@ export class Engine {
   /** 这一步的活做完了：收起次要行动，让右边那枚箭头亮一下 */
   done() {
     this.ctx.hud.setAlts([]);
+    this.syncPending();
     this.ctx.hud.readyNext();
   }
 }

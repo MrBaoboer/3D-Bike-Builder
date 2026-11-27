@@ -134,11 +134,26 @@
 }
 
 .where {
-  display: flex;
-  align-items: baseline;
+  display: inline-flex;
+  align-items: center;
   gap: var(--s3);
   min-width: 0;
+  min-height: 36px;
+  padding: 4px var(--s3) 4px var(--s2);
+  margin-left: calc(var(--s2) * -1);
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
+@media (hover: hover) { .where:hover { background: var(--shade); } }
+.where:active { background: var(--shade); }
+.where-caret {
+  width: 15px; height: 15px;
+  color: var(--text-3);
+  margin-left: -4px;
+  transition: transform var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .where:hover .where-caret { color: var(--accent); transform: translateY(1px); } }
 
 .stepno {
   flex: none;
@@ -264,7 +279,7 @@
   gap: var(--s2);
 }
 
-/* ── 一排螺丝状态 ── */
+/* ── 一排 / 2×2 阵列螺丝状态 ── */
 
 .bolts {
   display: flex;
@@ -276,23 +291,46 @@
   background: var(--surface);
   box-shadow: var(--hair), var(--lift-2);
 }
+.bolts[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(56px, 1fr));
+  gap: var(--s2) var(--s3);
+  padding: var(--s3);
+}
 
 .bolt { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 42px; }
+.bolt-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  transition: background var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .bolt-btn:hover:not(:disabled) { background: var(--shade); } }
+.bolt-btn:active:not(:disabled) { background: var(--shade); }
 
-/* 三种状态只靠颜色分，色觉障碍读不出来 —— 拧上了那一档另带一枚对勾 */
+/* 三种状态只靠颜色分，色觉障碍读不出来 —— 正在拧带扳手/螺栓图标，拧上了带对勾 */
 .bolt-dot {
   display: grid;
   place-items: center;
-  width: 22px; height: 22px;
+  width: 24px; height: 24px;
   border-radius: 50%;
   color: var(--on-accent);
   box-shadow: inset 0 0 0 2px var(--line);
-  transition: background var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+  transition: background var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease), color var(--t-base) var(--ease);
 }
 .bolt-dot .ico { width: 13px; height: 13px; stroke-width: 2; }
 .bolt-nm { font-size: var(--fs-mark); color: var(--text-3); white-space: nowrap; }
 
-.bolt[data-state="threading"] .bolt-dot { box-shadow: inset 0 0 0 2px var(--accent); }
+.bolt[data-state="threading"] .bolt-dot {
+  color: var(--accent);
+  background: var(--accent-faint);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 3px var(--accent-faint);
+}
+.bolt[data-state="threading"] .bolt-nm { color: var(--text); font-weight: 600; }
 .bolt[data-state="tight"] .bolt-dot { background: var(--go); box-shadow: none; }
 
 /* ══════════════ 底部旁白与次要行动 ══════════════ */
@@ -483,6 +521,12 @@
 /* 宽屏上说明卡一直摊着，没有可开合的东西，这枚钮就不该占位 */
 .note-tab { display: none; }
 
+/* 回正视角：仅在用户转偏镜头时轻柔浮现 */
+.btn-reset-cam { animation: fade var(--t-fast) var(--ease) both; }
+@media (hover: hover) {
+  .btn-reset-cam:hover { color: var(--accent); box-shadow: var(--hair-on), var(--lift-2); }
+}
+
 /* ══════════════ 跟着指针的名字牌 ══════════════ */
 
 /*
@@ -593,11 +637,12 @@
 /* ══════════════ 三维锚定标注 ══════════════ */
 
 /*
- * 钉在模型上的一枚圆点，点开摊出一张小签。位置每帧由 hud.updateSpots 写入，
- * 必须 fixed —— 否则 left/top 不生效，几枚点叠在文档流的同一处。
+ * 钉在模型上的一枚圆点，点开摊出一张小签。位置由 hud.updateSpots 写入
+ * transform: translate3d(...) 走 GPU 合成层，避免每帧触发主线程重排。
  */
 .spot {
   position: fixed;
+  left: 0; top: 0;
   z-index: var(--z-nav);
   display: grid;
   place-items: center;
@@ -609,16 +654,17 @@
   color: var(--on-accent);
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-faint), var(--lift-1);
-  transition: transform var(--t-fast) var(--ease), box-shadow var(--t-base) var(--ease);
+  transition: scale var(--t-fast) var(--ease), box-shadow var(--t-base) var(--ease);
+  will-change: transform;
 }
 .spot .ico { width: 15px; height: 15px; }
-@media (hover: hover) { .spot:hover { transform: scale(1.12); } }
+@media (hover: hover) { .spot:hover { scale: 1.12; } }
 .spot[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--accent-soft), var(--lift-2); }
 
 .spot-label {
   position: fixed;
+  left: 0; top: 0;
   z-index: var(--z-nav);
-  transform: translateY(-50%);
   max-width: 200px;
   padding: var(--s2) var(--s3);
   border-radius: var(--r-sm);
@@ -629,8 +675,8 @@
   box-shadow: var(--hair), var(--lift-2);
   pointer-events: none;
   animation: fade var(--t-fast) var(--ease) both;
+  will-change: transform;
 }
-.spot-label[data-side="left"] { transform: translate(-100%, -50%); }
 .spot-label small { display: block; margin-top: 2px; color: var(--text-3); }
 
 /* ══════════════ 窄屏 ══════════════ */
@@ -673,7 +719,13 @@
   .nav-next { right: calc(var(--s2) + var(--sa-right)); }
   .nav { width: 44px; height: 44px; }
 
+  /* 竖屏 390px 下 29 格每格仅宽 7px，进度轨仅作进度可视化，点选跳步交给顶栏目录钮 */
+  .tick { height: 12px; pointer-events: none; }
+  .btn-reset-cam span { display: none; }
+  .btn-reset-cam { padding: 0; width: 40px; justify-content: center; }
+
   /* 竖屏上这一列整个压在画面下方，占掉多少就得从车那边扣多少 —— 能收就收 */
+  .bolts[data-layout="grid"] { grid-template-columns: repeat(4, minmax(46px, 1fr)); gap: var(--s1); padding: 6px var(--s2); }
   .bolt-nm { display: none; }          /* 只留点，名字挤不下 */
   .bolts { padding: 6px var(--s3); }
 

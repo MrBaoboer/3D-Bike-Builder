@@ -38,9 +38,13 @@ export class Arrows {
     this.t = 0;
   }
 
+  /** 箭头呼吸动画是否活跃 —— 减少动效时静态停在最亮帧，不必每帧重绘 */
+  get active() { return this.items.length > 0 && !reducedMotion(); }
+
   /** @param {{pos:THREE.Vector3, dir:THREE.Vector3, len?:number}[]} list */
   set(list) {
     this.clear();
+    this.t = 0;
     for (const it of list) {
       const len = it.len ?? 0.05;
       const a = makeArrow(len);
@@ -51,14 +55,18 @@ export class Arrows {
       this.group.add(a);
       this.items.push(a);
     }
+    if (reducedMotion()) MAT.opacity = 0.9;
+    this.onChange?.();
   }
 
   clear() {
+    if (!this.items.length) return;
     for (const a of this.items) {
       a.removeFromParent();
       a.traverse((o) => o.geometry?.dispose?.());
     }
     this.items.length = 0;
+    this.onChange?.();
   }
 
   /**

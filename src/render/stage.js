@@ -14,16 +14,19 @@ import { Ease, reducedMotion } from '../util/tween.js';
 /** 角度差归一到 ±180 —— 运镜要走最短的那一边，不能绕远路转 300° */
 const wrapDeg = (d) => ((d % 360) + 540) % 360 - 180;
 
-/** 轨道坐标 → 世界坐标 */
-function orbit(target, az, el, dist) {
+/** 轨道坐标 → 世界坐标（支持复写目标向量，避免主循环每帧分配） */
+function orbit(target, az, el, dist, out = new THREE.Vector3()) {
   const ar = (az * Math.PI) / 180;
   const er = (el * Math.PI) / 180;
-  return new THREE.Vector3(
+  return out.set(
     target.x + dist * Math.cos(er) * Math.cos(ar),
     target.y + dist * Math.sin(er),
     target.z + dist * Math.cos(er) * Math.sin(ar),
   );
 }
+
+const _lerpTarget = new THREE.Vector3();
+const _orbitPos = new THREE.Vector3();
 
 /** 整车尺度（米，轴距 1.155 m）：运镜时长里「目标点挪了多远」按它折算 */
 const SCENE_SPAN = 1.2;
@@ -84,14 +87,13 @@ export class Stage {
     this.renderer = renderer;
 
     this.scene = new THREE.Scene();
+    /** 按需渲染唤醒计数：场景静止时 0 绘制、0 GPU 占用 */
+    this._wake = 3;
+    this.isActive = () => false;
 
     // 环境光照走 PMREM + RoomEnvironment，不引外部 HDR 文件。
     // 这台车大面积是阳极氧化铝与碳纤维清漆，没有环境反射就是一块死板的塑料。
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 1.0;
-    pmrem.dispose();
+    this.rebuildEnv();
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.01, 200);
     this.camera.position.set(2.4, 1.4, 3.0);
@@ -108,6 +110,11 @@ export class Stage {
     this.rim = new THREE.DirectionalLight(0xffffff, 1.1);
     this.rim.position.set(-2, 3, -5);
     this.scene.add(this.rim);
+
+    // 左侧辅助轮廓光：深色模式下左脚踏、黑曲柄与深底极易融合，由它补出一道冷白边缘光
+    this.rim2 = new THREE.DirectionalLight(0xdce8f8, 0.25);
+    this.rim2.position.set(-3, 2.4, 4.5);
+    this.scene.add(this.rim2);
 
     /*
      * 底光。不投影，向下那一面全靠它交代形体：下半色要亮且偏冷，
@@ -142,7 +149,12 @@ export class Stage {
     /** 正在走的那一次运镜；走完置空 */
     this.shot = null;
     this.userTook = false;
-    controls.addEventListener('start', () => { this.userTook = true; this.shot = null; });
+    controls.addEventListener('start', () => {
+      this.shot = null;
+      if (!this.userTook) { this.userTook = true; this.onUserTake?.(true); }
+      this.invalidate();
+    });
+    controls.addEventListener('change', () => this.invalidate(2));
 
     // resize 合并到下一帧：手机上地址栏收起、软键盘进出会连着来十几次
     this._onResize = () => {
@@ -157,6 +169,30 @@ export class Stage {
     this.running = false;
   }
 
+  /** 重建程序化环境反射贴图（初始化与 WebGL 上下文恢复后各跑一次） */
+  rebuildEnv() {
+    this.envRT?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+    pmrem.dispose();
+    this.invalidate();
+  }
+
+  /** 标记画面有变化，唤醒按需渲染（默认补 2 帧以兜住阻尼尾帧） */
+  invalidate(frames = 2) {
+    if (frames > this._wake) this._wake = frames;
+  }
+
+  /** 把用户转偏的镜头柔滑回正到本步推荐机位 */
+  resetView() {
+    if (!this.userTook && !this.shot) return;
+    this.userTook = false;
+    this.onUserTake?.(false);
+    this.#beginShot(1.25);
+    this.invalidate();
+  }
+
   resize() {
     const w = this.canvas.clientWidth || innerWidth;
     const h = this.canvas.clientHeight || innerHeight;
@@ -164,6 +200,7 @@ export class Stage {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this._lastFrame) this.setRecommended(this._lastFrame, { keepUser: true, layout: true });
+    this.invalidate();
   }
 
   /** 界面遮挡变了（底栏变高、说明卡摊开）就重新取景，否则主体会被界面盖住 */
@@ -254,10 +291,14 @@ export class Stage {
     this.recommend.el = el;
     this.recommend.dist = d;
     this.recommend.pos.copy(orbit(t, az, el, d));
-    if (!keepUser) this.userTook = false;
+    if (!keepUser && this.userTook) {
+      this.userTook = false;
+      this.onUserTake?.(false);
+    }
     this.cameraEase = ease;
     this.key.target.position.copy(t);
     this.#beginShot(ease, { layout });
+    this.invalidate();
   }
 
   /** 相机此刻的轨道坐标（相对 controls.target） */
@@ -342,6 +383,7 @@ export class Stage {
     this.camera.position.copy(this.recommend.pos);
     this.controls.target.copy(this.recommend.target);
     this.controls.update();
+    this.invalidate();
   }
 
   /**
@@ -361,31 +403,37 @@ export class Stage {
   /**
    * 走这一趟运镜。用户一碰画面就作废（`shot` 在 controls 的 start 上被置空）——
    * 转到哪儿停在哪儿；不做松手自动缓回，那会干扰动手对位。
+   * 返回本帧相机是否发生位移，供按需渲染决定是否重绘。
    */
   update(dt) {
+    let moved = false;
     const s = this.shot;
     if (s && this.recommend.enabled && !this.userTook) {
       s.t = Math.min(s.dur, s.t + dt);
       const k = Ease.smoother(s.t / s.dur);
-      const target = s.from.target.clone().lerp(s.to.target, k);
+      _lerpTarget.copy(s.from.target).lerp(s.to.target, k);
       const az = s.from.az + s.dAz * k;
       const el = s.from.el + (s.to.el - s.from.el) * k;
       // 等比推拉，再叠一个中段外扩：两头都是 0，落点分毫不差
       const dist = s.from.dist * Math.pow(s.to.dist / s.from.dist, k)
         * (1 + s.bulge * Math.sin(Math.PI * k));
-      this.camera.position.copy(orbit(target, az, el, dist));
-      this.controls.target.copy(target);
+      this.camera.position.copy(orbit(_lerpTarget, az, el, dist, _orbitPos));
+      this.controls.target.copy(_lerpTarget);
       if (s.t >= s.dur) this.shot = null;
+      moved = true;
     }
-    this.controls.update();
+    if (this.controls.update()) moved = true;
+    return moved;
   }
 
   start() {
     if (this.running) return;
     this.running = true;
+    this.invalidate(3);
     const loop = () => {
       if (!this.running) return;
       this._raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
       this.timer.update();
       const raw = this.timer.getDelta();
       // 特效与箭头按 50 ms 封顶：它们是逐帧积分的，一帧跳太多会把状态走过头
@@ -394,13 +442,17 @@ export class Stage {
       // 跟着 dt 的 50 ms 封顶走，低帧率下动画会整段拖慢
       const slow = Math.min(raw, 0.25);
       const t = this.timer.getElapsed();
+      const activeBefore = this.shot !== null || this.isActive();
       // 运镜同走 250 ms 档：dt 压到 50 ms 的话，低帧率下换一步要几秒才到位
-      this.update(slow);
+      const moved = this.update(slow);
+      const needDraw = moved || activeBefore || this._wake > 0;
+      if (!needDraw) return;
       // 单个 updater 抛错不能连坐这一帧剩下的更新 —— 记录，继续走
       for (const u of this.updaters) {
         try { u(dt, t, slow); } catch (e) { console.error('[updater]', e); }
       }
       this.renderer.render(this.scene, this.camera);
+      if (this._wake > 0) this._wake -= 1;
     };
     loop();
   }
@@ -409,10 +461,14 @@ export class Stage {
 
   setTheme(theme) {
     const dark = theme === 'dark';
-    this.scene.background = new THREE.Color(dark ? 0x14161a : 0xeceef2);
-    // 深色下底光要收，不然黑车身在深底上没有轮廓；浅色下要给足，那是唯一的底面照明
-    this.ambient.intensity = dark ? 0.34 : 0.6;
-    this.scene.environmentIntensity = dark ? 0.7 : 1.0;
+    this.scene.background = new THREE.Color(dark ? 0x16191f : 0xeceef2);
+    // 深色下用双侧冷白轮廓光与稍高环境反射托出黑碳纤维/黑曲柄轮廓，同时控住底光防发灰
+    this.ambient.intensity = dark ? 0.45 : 0.6;
+    this.fill.intensity = dark ? 1.05 : 0.7;
+    this.rim.intensity = dark ? 1.65 : 1.1;
+    this.rim2.intensity = dark ? 1.15 : 0.25;
+    this.scene.environmentIntensity = dark ? 0.92 : 1.0;
+    this.invalidate();
   }
 
   dispose() {

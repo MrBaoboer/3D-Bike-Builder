@@ -150,25 +150,27 @@ body:has(#cover:not([hidden]):not(.gone)) .overlay.veil {
  */
 .tally {
   display: grid;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
   grid-template-columns: 1fr 1fr;
   gap: 0 var(--s5);
   width: min(100%, 640px);
   max-height: min(36vh, 320px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 var(--s4) var(--s3);
+  overflow: hidden;
+  padding: 0 var(--s4);
   border-radius: var(--r-md);
   background: var(--surface);
   box-shadow: var(--hair), var(--lift-2);
-  /* 只在下缘渐隐。上缘不渐 —— 表头是钉住的，滚上去的行由表头自己的底色盖掉，
-     再叠一层渐隐只会把表头也一起褪成灰的 */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
 }
 
-.tally-col { min-width: 0; }
+.tally-col {
+  min-width: 0;
+  max-height: min(36vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--s3);
+  /* 只在下缘渐隐。上缘不渐 —— 表头钉住，滚上去的行由表头底色盖掉 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+}
 .tally-hd {
   position: sticky;
   top: 0;
@@ -229,6 +231,69 @@ button.tally-row:active { background: var(--shade); }
   text-align: center;
 }
 
+/* ══════════════ 装配目录 ══════════════ */
+
+.catalog { display: grid; gap: var(--s4); }
+.cat-hd {
+  font-size: var(--fs-mark);
+  font-weight: 600;
+  letter-spacing: var(--ls-wide);
+  color: var(--text-3);
+  margin-bottom: var(--s2);
+}
+.cat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s1); }
+.cat-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 6px var(--s3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-tiny);
+  color: var(--text-2);
+  text-align: left;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .cat-item:hover { background: var(--shade); color: var(--text); } }
+.cat-item:active { background: var(--shade); }
+.cat-item[data-now="1"] {
+  background: var(--accent-faint);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: var(--hair-on);
+}
+.cat-no { font-family: var(--mono); font-size: var(--fs-mark); color: var(--text-3); flex: none; }
+.cat-item[data-now="1"] .cat-no { color: var(--accent); }
+.cat-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.cat-mk { display: grid; place-items: center; width: 16px; height: 16px; color: var(--go); flex: none; }
+.cat-mk .ico { width: 14px; height: 14px; stroke-width: 2; }
+
+/* ══════════════ 收尾爆炸透视滑块 ══════════════ */
+
+.explode-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(320px, 84vw);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--hair), var(--lift-2);
+}
+.explode-lb {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-mark);
+  letter-spacing: var(--ls-base);
+  color: var(--text-3);
+}
+.explode-range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 /* ══════════════ 窄屏与手机横屏 ══════════════ */
 
 @media (max-width: 720px) {
@@ -237,13 +302,24 @@ button.tally-row:active { background: var(--shade); }
   .sheet-act { margin-top: var(--s4); justify-content: stretch; }
   .sheet-act .btn { flex: 1; }
   .guide-row { grid-template-columns: 72px 1fr; gap: var(--s3); }
+  .cat-list { grid-template-columns: 1fr; }
 
   .dock {
     padding-left: calc(var(--s3) + var(--sa-left));
     padding-right: calc(var(--s3) + var(--sa-right));
   }
-  /* 窄屏摞成一列 —— 并排两列时名字会被压成省略号，读不出是哪一颗 */
-  .tally { grid-template-columns: 1fr; gap: var(--s3); max-height: 34vh; }
+  /* 窄屏摞成一列 —— 整体滚动，免得两列分别限高把一屏切碎 */
+  .tally {
+    grid-template-columns: 1fr;
+    gap: var(--s3);
+    max-height: 34vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--s3);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+  }
+  .tally-col { max-height: none; overflow: visible; padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
   .tally-col + .tally-col .tally-hd { margin-top: var(--s2); }
 }
 
