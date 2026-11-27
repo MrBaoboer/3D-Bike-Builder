@@ -745,7 +745,7 @@ async function run(viewport, label, port) {
   check(`${label}-键盘`, '方向键前进与后退',
     kb.at0 === 0 && kb.at1 === 1 && kb.at2 === 0, JSON.stringify(kb));
 
-  // ── 回归护栏：对角自动指颗、回访脚踏不悬空、模态惰性覆盖翻页钮、目录可开 ──
+  // ── 回归护栏：对角自动指颗、回访脚踏不悬空且无死按钮、模态惰性覆盖翻页钮 ──
   const guards = await page.evaluate(async () => {
     const c = window.__ctx, e = window.__engine;
     // 1. 先拧 stem-face-c（上右），工具必须自动指到对角 stem-face-d（下左）而非相邻 stem-face-a
@@ -756,7 +756,7 @@ async function run(viewport, label, port) {
     await c.screw.autoRun('stem-face-c');
     const nextMate = c.screw.bolt?.f?.id ?? null;
 
-    // 2. 拧完右脚踏后切走再回访 H2：脚踏应保持就位（u=1），不悬空也不挂死按钮
+    // 2. 拧完右脚踏后切走再回访 H2：脚踏应保持就位（u=1），不悬空也不再挂死按钮
     await e.goToStep('H2');
     await new Promise((r) => setTimeout(r, 300));
     await c.screw.autoRun('pedal-right-spindle');
@@ -766,18 +766,17 @@ async function run(viewport, label, port) {
     const pedalU = c.slide._rigs.get('pedal-right')?.u ?? -1;
     const altText = document.querySelector('.alts')?.textContent?.trim() || '';
 
-    // 3. 模态弹窗（目录）打开时，两侧翻页钮也必须被 inert 拦住
-    c.hud.openCatalog();
-    const catCount = document.querySelectorAll('.cat-item').length;
+    // 3. 模态弹窗打开时，两侧翻页钮也必须被 inert 拦住
+    c.hud.guide({ full: true });
     const navInert = !!document.querySelector('.nav-prev')?.inert
       && !!document.querySelector('.nav-next')?.inert;
     c.hud.hideOverlay();
 
-    return { nextMate, pedalU, altText, catCount, navInert };
+    return { nextMate, pedalU, altText, navInert };
   });
-  check(`${label}-回归`, '对角自动指颗、回访脚踏就位、模态拦住翻页钮与目录完整',
+  check(`${label}-回归`, '对角自动指颗、回访脚踏就位无死按钮、模态拦住翻页钮',
     guards.nextMate === 'stem-face-d' && guards.pedalU === 1
-      && guards.altText.includes('再拧一遍') && guards.catCount === total && guards.navInert,
+      && guards.altText === '' && guards.navInert,
     JSON.stringify(guards));
 
   check(`${label}-CLEAN`, '控制台没有报错与 4xx/5xx',

@@ -11,9 +11,9 @@ default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blo
 object-src 'none'; base-uri 'self'; form-action 'none'
 ```
 
-`'wasm-unsafe-eval'` 仅允许 WebAssembly 编译（供随包内联的 `MeshoptDecoder` 解码压缩网格），JS `eval` 与内联脚本依然封死；`blob:` 给 GLTFLoader 读取内嵌贴图；`data:` 给首页那枚矢量 SVG favicon。
+`'wasm-unsafe-eval'` 仅允许 WebAssembly 编译（供随包内联的 `MeshoptDecoder` 解码压缩网格），JS `eval` 与内联脚本依然封死；`blob:` 给 GLTFLoader 读取内嵌贴图；`data:` 给首页那枚 SVG favicon。
 
-**没有 cookie，不做追踪。** localStorage 里只有设备偏好（`bike.v1.state`：深浅主题、声音开关、首次提示）与一份纯本地的装配断点（`bike.v1.run`），随时随「从头再来」清空，从不外发。
+**没有 cookie，不做追踪。** localStorage 里只有三个偏好：深浅主题、声音开关、是否看过操作说明。装到哪一步一概不存。
 
 **音效是实时合成的**，不加载任何音频文件。
 

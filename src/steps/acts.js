@@ -11,7 +11,7 @@
  */
 
 import {
-  V, shot, frameWhole, frameBolts, burstOffset, burstAll, burstReset, BURST_VIEW,
+  V, shot, frameWhole, frameBolts, burstOffset, burstReset, BURST_VIEW,
   installPart, partCenter, toolRow, fasten, fastenGroup,
 } from './util.js';
 import { tween, Ease } from '../util/tween.js';
@@ -105,10 +105,9 @@ export function acts(ctx) {
       // ease 0.55 把运镜拉长到与两秒六的摊开同步 —— 边摊边绕，视差即立体感
       cam: at({ ...frameWhole(ctx, { burst: true, ...BURST_VIEW }), ease: 0.55 }),
       // 不挂说明卡：一行旁白说得完。工具改在用到它的那一步卡上讲
-      cue: `${ctx.bom.counts.parts} 个大件、${ctx.bom.counts.fasteners} 颗螺丝 · 指到哪件，报哪件的名字`,
+      cue: `${ctx.bom.counts.parts} 个大件、${ctx.bom.counts.fasteners} 颗螺丝 · `
+        + `${matchMedia('(pointer: coarse)').matches ? '点' : '指'}到哪件，报哪件的名字`,
       async enter(c, engine) {
-        const verb = matchMedia('(pointer: coarse)').matches ? '点' : '指';
-        c.hud.setCue(`${c.bom.counts.parts} 个大件、${c.bom.counts.fasteners} 颗螺丝 · ${verb}到哪件，报哪件的名字`);
         // 每一件的出场时刻：装得越晚，飞得越早。没人装的（车架这类底座）当第 0 步
         const last = engine.steps.length - 1;
         const startOf = new Map(c.bom.parts.map((p) => {
@@ -138,26 +137,14 @@ export function acts(ctx) {
     },
 
     // ══════════════ 后三角 ══════════════
-    {
-      ...P({
-        id: 'B1',
-        phase: 1,
-        title: '主转点轴',
-        parts: ['rear-pivot'],
-        cue: '轴从左侧穿进主转点',
-        hint: '顺着轴线推，不是往上抬',
-      }),
-      enter(c, engine) {
-        installPart(c, ['rear-pivot'], {
-          hint: '顺着轴线推，不是往上抬',
-          onDone: () => engine.done(),
-        });
-        if (!c.state.primed) {
-          c.state.primed = true;
-          c.hud.toast('顺着橙色箭头拖零件，或点右侧箭头看演示', { dur: 3600 });
-        }
-      },
-    },
+    P({
+      id: 'B1',
+      phase: 1,
+      title: '主转点轴',
+      parts: ['rear-pivot'],
+      cue: '轴从左侧穿进主转点',
+      hint: '顺着轴线推，不是往上抬',
+    }),
     P({
       id: 'B2',
       phase: 1,
@@ -270,30 +257,18 @@ export function acts(ctx) {
           + '受力全压在窄的那边，碳纤维车把从那儿裂。',
       },
       enter(c, engine) {
-        // 物理 2×2 面盖排布：上左、上右 / 下左、下右 —— 一眼看清对角关系，并支持点击切颗
-        const GRID_ORDER = ['stem-face-a', 'stem-face-c', 'stem-face-d', 'stem-face-b'];
-        const byId = new Map(c.bom.groupOf('stem-face').map((f) => [f.id, f]));
-        const grid = GRID_ORDER.map((id) => byId.get(id)).filter(Boolean);
-        let activeId = null;
-        const paint = () => c.hud.setBoltRow(
-          grid.map((f) => ({
-            id: f.id,
-            name: f.name,
-            state: c.state.fastened[f.id] ? 'tight' : (f.id === activeId ? 'threading' : 'pending'),
-          })),
-          { layout: 'grid', onSelect: (id) => c.screw.select(id) },
-        );
+        const paint = () => c.hud.setBoltRow(c.bom.groupOf('stem-face').map((f) => ({
+          id: f.id,
+          name: f.name,
+          state: c.state.fastened[f.id] ? 'tight' : 'pending',
+        })));
         paint();
         fastenGroup(c, 'stem-face', {
-          onSelect: (id) => { activeId = id; paint(); },
           onEach: (id, { orderOk }) => {
             if (!orderOk) c.hud.toast('这颗不是上一颗的对角 —— 缝隙会走偏', { tone: 'stop' });
             paint();
           },
-          onReset: () => { activeId = null; paint(); },
           onAll: () => {
-            activeId = null;
-            paint();
             const skipped = c.state.crossOrderOk === false;
             c.hud.toast(skipped ? '四颗都上了 —— 但有一颗没接着对角走' : '四颗都到位，上下两条缝是匀的',
               { tone: skipped ? 'stop' : 'go' });
@@ -473,17 +448,10 @@ export function acts(ctx) {
         body: '记不住哪边反牙没关系：<em>站在那一侧，把扳手朝车头方向压，就是拧紧。</em>',
       },
       enter(c, engine) {
-        const done = !!c.state.fastened['pedal-right-spindle'];
-        c.slide.park('pedal-right', done ? 1 : 0);
+        c.slide.park('pedal-right', c.state.fastened['pedal-right-spindle'] ? 1 : 0);
         fasten(c, 'pedal-right-spindle', {
           // 脚踏轴不是独立螺栓 —— 它长在脚踏上，整只脚踏跟着旋进去
           onProgress: (p) => c.slide.park('pedal-right', p.depth),
-          onReset: () => {
-            const next = { ...c.state.installed };
-            delete next['pedal-right'];
-            c.state.installed = next;
-            c.slide.park('pedal-right', 0);
-          },
           onTight: () => {
             c.slide.park('pedal-right', 1);
             c.state.installed = { ...c.state.installed, 'pedal-right': true };
@@ -511,16 +479,9 @@ export function acts(ctx) {
           + '左边做成反牙，「越骑越松」就变成了「越骑越紧」。',
       },
       enter(c, engine) {
-        const done = !!c.state.fastened['pedal-left-spindle'];
-        c.slide.park('pedal-left', done ? 1 : 0);
+        c.slide.park('pedal-left', c.state.fastened['pedal-left-spindle'] ? 1 : 0);
         fasten(c, 'pedal-left-spindle', {
           onProgress: (p) => c.slide.park('pedal-left', p.depth),
-          onReset: () => {
-            const next = { ...c.state.installed };
-            delete next['pedal-left'];
-            c.state.installed = next;
-            c.slide.park('pedal-left', 0);
-          },
           onWrongWay: () => {
             c.hud.toast('这边转不进去 —— 左脚踏是反牙，往反方向转才是拧紧', { tone: 'stop' });
           },
@@ -541,8 +502,7 @@ export function acts(ctx) {
       showAll: true,
       // 回到开箱那一个机位：首尾同一个视角，上一步刚从左脚踏过来，只要转十几度
       cam: at(frameWhole(ctx, { ...BURST_VIEW })),
-      // 结语已由底部自检坞 .dock-hint 交代，不再在下方叠第二句重复旁白
-      cue: '',
+      cue: '这一遍装到哪儿了，逐条对一下',
       enter(c, engine) { tally(c, engine); },
       exit(c) { c.hud.closeOverlays(); },
     },
@@ -553,22 +513,6 @@ export function acts(ctx) {
       showAll: true,
       cam: at(frameWhole(ctx, { az: 90, el: 6 })),
       cue: '装完了。骑五十公里回来，把七颗螺丝再过一遍',
-      enter(c) {
-        c.hud.dock({
-          body: `<div class="explode-dock">
-            <label class="explode-lb" for="h5-burst"><span>整车合装</span><span>拆开透视</span></label>
-            <input id="h5-burst" class="explode-range" type="range" min="0" max="100" value="0" aria-label="调整整车爆炸展开比例" />
-          </div>`,
-          actions: [{ label: '再装一遍', ico: 'box', on: () => c.hud.onRestart?.() }],
-          onMount: (root) => {
-            const range = root.querySelector('#h5-burst');
-            range?.addEventListener('input', () => {
-              burstAll(c, Number(range.value) / 100);
-            });
-          },
-        });
-      },
-      exit(c) { burstReset(c); c.hud.closeOverlays(); },
     },
   ];
 }
@@ -610,16 +554,13 @@ function tally(c, engine) {
       <b class="tally-val">${r.val}</b>
     </${tag}>`;
   };
-  // 表头带「几件里好了几件」：有漏项时把漏项置顶，免得在 27 行里翻找
+  // 表头带「几件里好了几件」：三十四行装不进一屏，列要滚，没有计数读不出全貌
   const col = (n, head) => {
-    const list = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.col === n);
-    const ok = list.filter(({ r }) => r.tone !== 'miss').length;
-    if (ok < list.length) {
-      list.sort((a, b) => (a.r.tone === 'miss' ? 0 : 1) - (b.r.tone === 'miss' ? 0 : 1));
-    }
+    const list = rows.filter((r) => r.col === n);
+    const ok = list.filter((r) => r.tone !== 'miss').length;
     return `<div class="tally-col scroll">
       <p class="tally-hd">${head}<b>${ok}／${list.length}</b></p>`
-      + list.map(({ r, i }) => cell(r, i)).join('') + '</div>';
+      + rows.map((r, i) => (r.col === n ? cell(r, i) : '')).join('') + '</div>';
   };
 
   const marks = [];

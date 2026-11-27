@@ -122,12 +122,6 @@ export class Screw {
     });
   }
 
-  /** 手动把工具切到某一颗待拧螺栓上（供界面 2×2 螺栓阵列点击选颗） */
-  select(id) {
-    if (this.busy || !this.session?.pending.has(id)) return;
-    this._use(id);
-  }
-
   // ══ 对外 ═══════════════════════════════════════════════════════════
 
   /**
@@ -296,7 +290,6 @@ export class Screw {
     this.tool = this.ctx.bolts.useTool(b.f.tool);
     this._place(b);
     this.ctx.fx?.ring?.(b.obj.position.clone(), b.axis.clone(), { r1: ringR(b.f) });
-    this.session?.onSelect?.(id);
     this.ctx.stage.invalidate?.();
   }
 
@@ -323,13 +316,7 @@ export class Screw {
 
   _report(b) {
     const depth = clamp01(b.progress / b.feedAngle);
-    this.session?.onProgress?.({
-      id: b.f.id,
-      depth,
-      turns: b.progress / TAU,
-      totalTurns: b.f.turns,
-      wrong: b.progress < 0,
-    });
+    this.session?.onProgress?.({ id: b.f.id, depth, turns: b.progress / TAU });
   }
 
   /**
@@ -415,7 +402,6 @@ export class Screw {
     if (!orderOk) { s.crossOk = false; this.ctx.state.crossOrderOk = false; }
 
     this.ctx.state.fastened = { ...this.ctx.state.fastened, [id]: true };
-    this.ctx.engine?.syncPending?.();
     this.ctx.fx?.ring?.(b.obj.position.clone(), b.axis.clone(), { r1: ringR(b.f) });
 
     s.onEach?.(id, {
@@ -429,7 +415,6 @@ export class Screw {
     this.bolt = null;
     this.tool = null;
     this.ctx.bolts.hideTools();
-    s.onSelect?.(null);
     s.onAll?.();
   }
 

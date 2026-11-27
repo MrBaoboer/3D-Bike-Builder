@@ -111,11 +111,6 @@ export class Stage {
     this.rim.position.set(-2, 3, -5);
     this.scene.add(this.rim);
 
-    // 左侧辅助轮廓光：深色模式下左脚踏、黑曲柄与深底极易融合，由它补出一道冷白边缘光
-    this.rim2 = new THREE.DirectionalLight(0xdce8f8, 0.25);
-    this.rim2.position.set(-3, 2.4, 4.5);
-    this.scene.add(this.rim2);
-
     /*
      * 底光。不投影，向下那一面全靠它交代形体：下半色要亮且偏冷，
      * 压暗的话底面糊成一团。
@@ -150,8 +145,8 @@ export class Stage {
     this.shot = null;
     this.userTook = false;
     controls.addEventListener('start', () => {
+      this.userTook = true;
       this.shot = null;
-      if (!this.userTook) { this.userTook = true; this.onUserTake?.(true); }
       this.invalidate();
     });
     controls.addEventListener('change', () => this.invalidate(2));
@@ -182,15 +177,6 @@ export class Stage {
   /** 标记画面有变化，唤醒按需渲染（默认补 2 帧以兜住阻尼尾帧） */
   invalidate(frames = 2) {
     if (frames > this._wake) this._wake = frames;
-  }
-
-  /** 把用户转偏的镜头柔滑回正到本步推荐机位 */
-  resetView() {
-    if (!this.userTook && !this.shot) return;
-    this.userTook = false;
-    this.onUserTake?.(false);
-    this.#beginShot(1.25);
-    this.invalidate();
   }
 
   resize() {
@@ -291,10 +277,7 @@ export class Stage {
     this.recommend.el = el;
     this.recommend.dist = d;
     this.recommend.pos.copy(orbit(t, az, el, d));
-    if (!keepUser && this.userTook) {
-      this.userTook = false;
-      this.onUserTake?.(false);
-    }
+    if (!keepUser) this.userTook = false;
     this.cameraEase = ease;
     this.key.target.position.copy(t);
     this.#beginShot(ease, { layout });
@@ -461,13 +444,10 @@ export class Stage {
 
   setTheme(theme) {
     const dark = theme === 'dark';
-    this.scene.background = new THREE.Color(dark ? 0x16191f : 0xeceef2);
-    // 深色下用双侧冷白轮廓光与稍高环境反射托出黑碳纤维/黑曲柄轮廓，同时控住底光防发灰
-    this.ambient.intensity = dark ? 0.45 : 0.6;
-    this.fill.intensity = dark ? 1.05 : 0.7;
-    this.rim.intensity = dark ? 1.65 : 1.1;
-    this.rim2.intensity = dark ? 1.15 : 0.25;
-    this.scene.environmentIntensity = dark ? 0.92 : 1.0;
+    this.scene.background = new THREE.Color(dark ? 0x14161a : 0xeceef2);
+    // 深色下底光要收，不然黑车身在深底上没有轮廓；浅色下要给足，那是唯一的底面照明
+    this.ambient.intensity = dark ? 0.34 : 0.6;
+    this.scene.environmentIntensity = dark ? 0.7 : 1.0;
     this.invalidate();
   }
 

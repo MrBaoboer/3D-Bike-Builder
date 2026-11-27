@@ -227,10 +227,8 @@ export class Bike {
         }
         for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
           if (!m.emissive) continue;
-          // 哑光橡胶胎（高粗糙度、低金属度）叠加过强暖橙会发棕发脏，适当压轻一半
-          const isMatteRubber = (m.roughness ?? 0.5) > 0.72 && (m.metalness ?? 0) < 0.2;
           m.emissive.setHex(color);
-          m.emissiveIntensity = isMatteRubber ? strength * 0.55 : strength;
+          m.emissiveIntensity = strength;
         }
       });
     }

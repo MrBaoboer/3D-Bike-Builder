@@ -25,7 +25,7 @@ import { Fx } from './render/fx.js';
 import { Bolts } from './render/bolt.js';
 import { Bom } from './core/bom.js';
 import manifest from '../assets/bike.manifest.json';
-import { state, onStateChange, resetRun, readSavedRun, restoreSavedRun } from './core/state.js';
+import { state, onStateChange, resetRun } from './core/state.js';
 import { HUD } from './ui/hud.js';
 import { Arrows } from './ui/guides.js';
 import { SFX, unlockAudio } from './audio/sfx.js';
@@ -53,7 +53,6 @@ const progress = (p, msg) => {
   }
   if (msg) coverMsg.textContent = msg;
 };
-const fmtMB = (b) => `${(b / 1048576).toFixed(1)} MB`;
 const frame = () => new Promise((r) => setTimeout(r, 16));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -105,22 +104,18 @@ async function main() {
     }
   });
 
-  // 加载期报精确下载量与百分比；拿不到 Content-Length 时走不确定动效，绝不卡死在 0%
+  // 加载期只报两件事：读模型（拿不到 Content-Length 时走不确定动效）、马上就好
   await frame();
   const bike = new Bike(stage.scene);
   try {
-    await bike.load((ratio, loaded, total) => {
-      if (ratio !== null && total > 0) {
-        progress(ratio * 0.85, `正在把车搬进来 · ${fmtMB(loaded)} / ${fmtMB(total)}`);
-      } else if (loaded > 0) {
-        progress(null, `正在把车搬进来 · ${fmtMB(loaded)}`);
-      }
+    await bike.load((ratio) => {
+      progress(ratio !== null ? ratio * 0.85 : null, '正在把车搬进来');
     });
   } catch (e) {
     // 读不到模型多半是网络断了，不是浏览器画不了三维 —— 兜底那段 WebGL 指引在这儿全不对路
     throw Object.assign(new Error(`模型加载失败: ${e?.message || e}`), {
       userMsg: '整车模型没读下来',
-      userWhy: '多半是网络断了一下，刷新就好。慢网络请稍等几秒再试。',
+      userWhy: '多半是网络断了一下，刷新就好。模型约 3 MB，慢网络要多等一会儿。',
     });
   }
 
@@ -166,8 +161,6 @@ async function main() {
   hud.onSafeArea = (safe) => stage.setSafeArea(safe);
   hud.onSound = (v) => SFX.setEnabled(v);
   hud.onTheme = (v) => stage.setTheme(v);
-  hud.onResetCam = () => stage.resetView();
-  stage.onUserTake = (on) => hud.showResetCam(on);
   onStateChange((k, v) => {
     if (k === 'theme') { hud.syncTheme(); stage.setTheme(v); }
   });
@@ -215,14 +208,8 @@ async function main() {
   // 读完了，进度条就没有可说的了
   coverBarWrap.hidden = true;
   coverAct.hidden = false;
-  const saved = readSavedRun();
-  const savedIdx = saved?.stepId ? engine.byId.get(saved.stepId) : undefined;
-  const resumeBtn = saved && savedIdx !== undefined
-    ? `<button class="btn" id="cv-resume">继续上次 · 第 ${savedIdx + 1} 步</button>`
-    : '';
   coverAct.innerHTML = `
     <button class="btn btn-primary" id="cv-go">开始装车</button>
-    ${resumeBtn}
     <button class="btn btn-text" id="cv-help">怎么操作</button>`;
   // 版式已经换档，量完再摆车
   await frame();
@@ -230,31 +217,21 @@ async function main() {
   const onCoverResize = () => { if (!cover.hidden) framePoster(); };
   addEventListener('resize', onCoverResize);
 
-  const hashStep = () => {
-    const id = location.hash.replace(/^#/, '').trim();
-    return id && engine.byId.has(id) ? engine.byId.get(id) : 0;
-  };
-
-  const enter = async ({ resume = false } = {}) => {
+  const enter = async () => {
     entered = true;
     coverAct.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     removeEventListener('resize', onCoverResize);
     cover.classList.add('gone');
     setTimeout(() => { cover.hidden = true; }, 1000);
     hud.showChrome(true);
-    let targetIndex;
-    if (resume) {
-      const stepId = restoreSavedRun();
-      targetIndex = stepId && engine.byId.has(stepId) ? engine.byId.get(stepId) : 0;
-    } else {
-      resetRun();
-      targetIndex = hashStep();
+    if (!state.primed) {
+      state.primed = true;
+      await sleep(420);
+      await new Promise((done) => hud.guide({ label: '开始吧', onClose: done }));
     }
-    // 直接进入舞台，不在开场弹出四条说明书打断兴致；操作提示随首个动手步骤渐进给出
-    await engine.go(targetIndex);
+    await engine.go(0);
   };
-  coverAct.querySelector('#cv-go').addEventListener('click', () => enter({ resume: false }));
-  coverAct.querySelector('#cv-resume')?.addEventListener('click', () => enter({ resume: true }));
+  coverAct.querySelector('#cv-go').addEventListener('click', enter);
   coverAct.querySelector('#cv-help').addEventListener('click', () => hud.guide({ full: true }));
 }
 

@@ -613,7 +613,6 @@ export class Slide {
     const booked = { ...this.ctx.state.installed, [partId]: true };
     for (const f of this.#followersOf(partId)) booked[f.id] = true;
     this.ctx.state.installed = booked;
-    this.ctx.engine?.syncPending?.();
     s.onSeat?.(partId, s.seated, s.total);
 
     if (s.pending.size) {

@@ -80,13 +80,8 @@ const SHELL = `
 <header class="topbar" data-quiet="0">
   <nav class="rail" aria-label="章节"></nav>
   <div class="toprow">
-    <button type="button" class="where" aria-haspopup="dialog" aria-label="打开步骤目录">
-      <span class="stepno"></span><span class="steptitle"></span>${icon('chevron-down', 'where-caret')}
-    </button>
+    <p class="where"><span class="stepno"></span><span class="steptitle"></span></p>
     <div class="toptools">
-      <button type="button" class="chip btn-reset-cam" aria-label="回正视角（快捷键 R）" title="回正视角（R）" hidden>
-        ${icon('rotate')}<span>回正视角</span>
-      </button>
       <button type="button" class="chip note-tab" aria-controls="hud-note"
               aria-expanded="false" hidden></button>
       <button type="button" class="icon-btn btn-menu" aria-label="设置与帮助"
@@ -95,8 +90,8 @@ const SHELL = `
   </div>
 </header>
 
-<button type="button" class="nav nav-prev" aria-label="上一步" title="上一步（←）"></button>
-<button type="button" class="nav nav-next" aria-label="下一步" title="下一步（→）"></button>
+<button type="button" class="nav nav-prev" aria-label="上一步"></button>
+<button type="button" class="nav nav-next" aria-label="下一步"></button>
 
 <div class="side">
   <aside class="note scroll" id="hud-note" aria-label="这一步的原理" hidden></aside>
@@ -133,9 +128,7 @@ export class HUD {
     const q = (sel) => root.querySelector(sel);
     this.el = {
       root,
-      topbar: q('.topbar'), chapters: q('.rail'), where: q('.where'),
-      stepno: q('.stepno'), steptitle: q('.steptitle'),
-      resetCam: q('.btn-reset-cam'),
+      topbar: q('.topbar'), chapters: q('.rail'), stepno: q('.stepno'), steptitle: q('.steptitle'),
       cue: q('.cue'), menu: q('.btn-menu'),
       side: q('.side'),
       note: q('.note'), noteTab: q('.note-tab'), toast: q('.toast'), tag: q('.tag'), srStep: q('.sr-step'),
@@ -144,12 +137,10 @@ export class HUD {
       prev: q('.nav-prev'), next: q('.nav-next'),
       overlay: q('.overlay'),
       cover: document.getElementById('cover'),
-      stage: document.getElementById('stage'),
     };
 
     this.spots = [];
     this.steps = [];
-    this.stepIndex = -1;
     this._safe = { top: 0, bottom: 0, left: 0, right: 0 };
     this._chrome = true;
     this._menu = null;
@@ -157,7 +148,6 @@ export class HUD {
     this._note = null;
     this._noteOpen = false;
     this._boltKey = '';
-    this._boltSelect = null;
     this._escape = null;
     this._returnFocus = null;
     this._base = null;
@@ -174,12 +164,6 @@ export class HUD {
     this.el.next.addEventListener('click', () => this.onNext?.());
     this.el.menu.addEventListener('click', (e) => { e.stopPropagation(); this.toggleMenu(); });
     this.el.noteTab.addEventListener('click', () => this.toggleNote());
-    this.el.resetCam.addEventListener('click', () => this.onResetCam?.());
-    this.el.where.addEventListener('click', () => this.openCatalog());
-    this.el.bolts.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-bolt]');
-      if (btn && !btn.disabled) this._boltSelect?.(btn.dataset.bolt);
-    });
 
     // Esc 一次退一层：先收菜单，再关最上面那一层覆盖层
     this._onKeyDown = (e) => {
@@ -359,54 +343,10 @@ export class HUD {
 
   #hideTip() { this._tip?.remove(); this._tip = null; }
 
-  /** 打开全章节步骤目录（窄屏替代 7px 细格点选，宽屏也方便快速跳步） */
-  openCatalog() {
-    if (!this.steps.length || !this.phases?.length) return;
-    const byPhase = this.phases.map(() => []);
-    this.steps.forEach((s, i) => byPhase[s.phase ?? 0].push({ i, s }));
-    const stepDone = (s) => {
-      const items = [...(s.installs ?? []), ...(s.fastens ?? [])];
-      if (!items.length) return false;
-      return (s.installs ?? []).every((id) => this.state.installed?.[id])
-        && (s.fastens ?? []).every((id) => this.state.fastened?.[id]);
-    };
-    const done = () => this.hideOverlay();
-    this.sheet({
-      top: true,
-      title: '装配目录',
-      body: `<div class="catalog">${byPhase.map((list, p) => `
-        <section class="cat-ch">
-          <h3 class="cat-hd">${esc(this.phases[p])}</h3>
-          <div class="cat-list">${list.map(({ i, s }) => {
-            const now = i === this.stepIndex;
-            const ok = stepDone(s);
-            return `<button type="button" class="cat-item" data-go="${i}"
-              data-now="${now ? '1' : '0'}" data-ok="${ok ? '1' : '0'}"
-              ${now ? 'aria-current="step"' : ''}>
-              <span class="cat-no">${String(i + 1).padStart(2, '0')}</span>
-              <span class="cat-nm">${esc(s.title)}</span>
-              <span class="cat-mk">${ok ? icon('check') : ''}</span>
-            </button>`;
-          }).join('')}</div>
-        </section>`).join('')}</div>`,
-      actions: [{ label: '关闭', on: done }],
-      onEsc: done,
-      onMount: (root) => {
-        root.querySelectorAll('[data-go]').forEach((b) => {
-          b.addEventListener('click', () => { done(); this.onJump?.(+b.dataset.go); });
-        });
-        root.querySelector('[data-now="1"]')?.scrollIntoView({ block: 'center' });
-      },
-    });
-  }
-
   /** 高亮当前所在的章与步 */
   setStep(index, total, title) {
-    this.stepIndex = index;
     this.el.stepno.textContent = index >= 0 ? `${String(index + 1).padStart(2, '0')}／${total}` : '';
     this.el.steptitle.textContent = title || '';
-    this.el.where.setAttribute('aria-label',
-      index >= 0 ? `第 ${index + 1} 步，共 ${total} 步：${title || ''}，点击打开步骤目录` : '打开步骤目录');
     // 顶栏的变化读屏看不见 —— 单独报一句
     this.el.srStep.textContent = index >= 0 ? `第 ${index + 1} 步，共 ${total} 步：${title || ''}` : '';
     // 格子的三种状态只有明暗之分 —— 名字里带上状态，当下那一格挂 aria-current
@@ -429,19 +369,6 @@ export class HUD {
     });
     this.el.prev.disabled = index <= 0;
     this.el.next.disabled = index >= total - 1;
-  }
-
-  /** 动态标注右侧翻页钮的当下含义：本步还有待装件时提示「演示这一件」 */
-  setNextPending(pending) {
-    const b = this.el.next;
-    b.dataset.mode = pending ? 'demo' : 'next';
-    b.setAttribute('aria-label', pending ? '演示这一件' : '下一步');
-    b.title = pending ? '演示这一件（→）' : '下一步（→）';
-  }
-
-  /** 仅在用户转偏视角时轻柔浮现「回正视角」 */
-  showResetCam(on) {
-    this.el.resetCam.hidden = !on || !this._chrome;
   }
 
   // ══════════════ 提示与短讯 ══════════════
@@ -584,33 +511,22 @@ export class HUD {
   }
 
   /**
-   * 螺丝状态阵列。面盖四颗那一步传 layout: 'grid' 排成 2×2 物理阵型，
-   * 支持直接点圆点切换工具所在颗，并在当前颗上亮起 threading 态。
+   * 一排螺丝状态点。面盖四颗那一步靠它交代「哪颗拧过了、哪颗还空着」。
    * @param {Array<{id:string, name:string, state:'pending'|'threading'|'tight'}>} list
-   * @param {{layout?:'row'|'grid', onSelect?:(id:string)=>void}} [opts]
    */
-  setBoltRow(list, { layout = 'row', onSelect = null } = {}) {
+  setBoltRow(list) {
     const ul = this.el.bolts;
-    this._boltSelect = onSelect;
     if (!list?.length) {
-      if (!ul.hidden) {
-        ul.hidden = true; ul.innerHTML = ''; this._boltKey = '';
-        delete ul.dataset.layout;
-        this.#syncReadout();
-      }
+      if (!ul.hidden) { ul.hidden = true; ul.innerHTML = ''; this._boltKey = ''; this.#syncReadout(); }
       return;
     }
-    const key = `${layout}|${list.map((b) => b.id).join('|')}`;
+    const key = list.map((b) => b.id).join('|');
     if (key !== this._boltKey) {
       this._boltKey = key;
-      ul.dataset.layout = layout;
       // role="list" 必须补：CSS 去掉列表符号后 Safari 不再当列表播报，
       // 而「四颗里的第二颗」正是这一排的意思
-      ul.innerHTML = list.map((b) => (onSelect
-        ? `<li class="bolt"><button type="button" class="bolt-btn" data-bolt="${esc(b.id)}">`
-          + `<i class="bolt-dot"></i><span class="bolt-nm">${esc(shortName(b.name))}</span></button></li>`
-        : `<li class="bolt"><i class="bolt-dot"></i><span class="bolt-nm">${esc(shortName(b.name))}</span></li>`
-      )).join('');
+      ul.innerHTML = list.map((b) =>
+        `<li class="bolt"><i class="bolt-dot"></i><span class="bolt-nm">${esc(shortName(b.name))}</span></li>`).join('');
       ul.setAttribute('aria-label', `${list.length} 颗螺丝`);
       ul.hidden = false;
       this.#syncReadout();
@@ -622,13 +538,7 @@ export class HUD {
       if (!li || li.dataset.state === s) return;
       li.dataset.state = s;
       li.querySelector('.bolt-dot').innerHTML = BOLT[s].ico ? icon(BOLT[s].ico) : '';
-      const target = li.querySelector('.bolt-btn') || li;
-      target.setAttribute('aria-label', `${b.name}，${BOLT[s].t}`);
-      if (target.tagName === 'BUTTON') {
-        target.disabled = s === 'tight';
-        if (s === 'threading') target.setAttribute('aria-current', 'true');
-        else target.removeAttribute('aria-current');
-      }
+      li.setAttribute('aria-label', `${b.name}，${BOLT[s].t}`);
     });
   }
 
@@ -920,12 +830,11 @@ export class HUD {
 
   /**
    * 模态打开时，背后的常驻界面退出无障碍树与 Tab 序列。
-   * 两侧翻页钮、画布、封面与三维标注也在名单里 —— 漏掉任何一件，键盘 Tab 都会穿透出弹窗。
+   * 两侧翻页钮、封面与三维标注也在名单里 —— 漏掉任何一件，键盘 Tab 都会穿透出弹窗。
    */
   #setChromeInert(on) {
     for (const el of [this.el.topbar, this.el.foot, this.el.readout,
-      this.el.note, this.el.noteTab, this.el.prev, this.el.next,
-      this.el.cover, this.el.stage]) {
+      this.el.note, this.el.noteTab, this.el.prev, this.el.next, this.el.cover]) {
       if (el) el.inert = on;
     }
     for (const s of this.spots) s.el.inert = on;
@@ -1016,7 +925,7 @@ export class HUD {
     this.el.foot.hidden = !v;
     this.el.prev.hidden = !v;
     this.el.next.hidden = !v;
-    if (!v) { this.setNote(null); this.clearSpots(); this.el.resetCam.hidden = true; }
+    if (!v) { this.setNote(null); this.clearSpots(); }
     this.#syncReadout();
   }
 
